@@ -24,8 +24,8 @@ p{margin:0 0 10px;max-width:72ch}.redup{color:var(--redup)}.kecil{font-size:13px
 .sub{border-top:1px solid var(--garis);padding-top:14px;margin-top:14px}
 .baris{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.antara{justify-content:space-between}
 .kisi{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px;margin-bottom:12px}
-label.k{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--redup);justify-content:flex-end}
-label.c{display:flex;gap:9px;align-items:flex-start;margin:8px 0}label.c input{width:20px;height:20px;flex:none;margin:1px 0 0}
+label.k,.kisi>*{min-width:0}label.k{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--redup);justify-content:flex-end}
+label.c{display:flex;gap:9px;align-items:flex-start;margin:8px 0}label.c input{width:20px;height:20px;flex:none;margin:1px 0 0;min-height:0;padding:0}
 input,select,textarea{font:inherit;color:var(--tinta);background:#fff;border:1px solid #b9bbb0;border-radius:7px;padding:9px 10px;width:100%;min-height:42px}
 textarea{min-height:74px;resize:vertical}
 button{font:inherit;font-weight:600;cursor:pointer;border:1px solid #b9bbb0;background:#fff;color:var(--tinta);border-radius:7px;padding:8px 14px;min-height:42px}
@@ -83,7 +83,7 @@ function sha256Bytes(teks) {
 }
 function buatGoogle(opsi) {
   opsi = opsi || {};
-  const st = { sheets: {}, urutan: [], prop: {}, email: [], pemicu: [], salinan: 0, aktif: opsi.aktif || 'owner@contoh.id', efektif: opsi.efektif || 'owner@contoh.id', dialog: [], terkunci: false, kurs1: { IDR: 4250, USD: 0.266667 }, kurs2: { SARIDR: 4255, USDSAR: 3.7505 } };
+  const st = { sheets: {}, urutan: [], prop: {}, email: [], pemicu: [], salinan: 0, aktif: opsi.aktif || 'owner@contoh.id', efektif: opsi.efektif || 'owner@contoh.id', cache: {}, dialog: [], terkunci: false, kurs1: { IDR: 4250, USD: 0.266667 }, kurs2: { SARIDR: 4255, USDSAR: 3.7505 } };
   const simpan = v => {
     if (typeof v !== 'string') return v;
     if (v.length > 50000) throw new Error('Sel melebihi 50000 karakter');
@@ -102,6 +102,7 @@ function buatGoogle(opsi) {
         setValues: v => { if (v.length !== nb || v.some(r => r.length !== nk)) throw new Error('Ukuran rentang salah'); v.forEach((r, i) => { const t = isi[b - 1 + i] = isi[b - 1 + i] || []; r.forEach((x, j) => { if (x === undefined || x === null) throw new Error('Nilai kosong tidak sah'); t[k - 1 + j] = simpan(x); }); }); return R; },
         setFormula: f => { const m = /CURRENCY:(\w+)/.exec(f), v = m && st.kurs2 ? st.kurs2[m[1]] : '#N/A'; (isi[b - 1] = isi[b - 1] || [])[k - 1] = v; return R; },
         setFontWeight: () => R }; return R; },
+      getDataRange: () => s.getRange(1, 1, Math.max(1, s.getLastRow()), Math.max(1, ...isi.map(r => (r || []).length))),
       setFrozenRows: () => s, protect: () => ({ setDescription() { return this; }, setWarningOnly() { return this; } })
     }; return s;
   };
@@ -113,6 +114,7 @@ function buatGoogle(opsi) {
     SpreadsheetApp: { getActiveSpreadsheet: () => wb, flush() {}, getUi: () => ({ createMenu: () => menu, alert: (a, b) => st.dialog.push([a, b]), ButtonSet: { OK: 1 } }) },
     Utilities: { sleep() {}, getUuid: uuid, computeDigest: (a, s) => sha256Bytes(s), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, formatDate: (d, z, f) => { const x = new Date(d.getTime() + 7 * 3600000).toISOString(); return f === 'yyyy-MM-dd' ? x.slice(0, 10) : x.slice(0, 16).replace('T', ' ').replace(':', '.'); } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => k in st.prop ? st.prop[k] : null, setProperty: (k, v) => { if (String(v).length > 9000) throw new Error('Properti terlalu besar'); st.prop[k] = String(v); }, deleteProperty: k => { delete st.prop[k]; }, getProperties: () => Object.assign({}, st.prop) }) },
+    CacheService: { getScriptCache: () => ({ get: k => k in st.cache ? st.cache[k] : null, put: (k, v) => { if (String(v).length > 100000) throw new Error('Cache terlalu besar'); st.cache[k] = String(v); }, getAll: a => Object.fromEntries(a.filter(k => k in st.cache).map(k => [k, st.cache[k]])), putAll: o => { Object.entries(o).forEach(([k, v]) => { if (v.length > 100000) throw new Error('Cache terlalu besar'); st.cache[k] = v; }); } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => { if (st.terkunci) return false; st.terkunci = true; return true; }, waitLock: () => { st.terkunci = true; }, releaseLock: () => { st.terkunci = false; } }) },
     UrlFetchApp: { fetch: () => { if (!st.kurs1) throw new Error('Tidak terhubung'); return { getContentText: () => JSON.stringify({ result: 'success', rates: st.kurs1 }) }; } },
     MailApp: { sendEmail: (ke, judul, isi) => { st.email.push({ ke, judul, isi }); if (opsi.surat) opsi.surat(ke, judul, isi); }, getRemainingDailyQuota: () => 100 },
@@ -125,9 +127,9 @@ if (typeof module !== 'undefined') module.exports = { buatGoogle, sha256Bytes };
 
 (function () {
   let kode = ''; const g = buatGoogle({ surat: (k, j, i) => { const m = /: (\d{6})/.exec(i); if (m) kode = m[1]; } });
-  const S = (function (SpreadsheetApp, Utilities, PropertiesService, LockService, MailApp, Session, ScriptApp, HtmlService, UrlFetchApp) {
+  const S = (function (SpreadsheetApp, Utilities, PropertiesService, LockService, MailApp, Session, ScriptApp, HtmlService, UrlFetchApp, CacheService) {
 /**
- * PURE BROKER V29 - MESIN HITUNG
+ * PURE BROKER V30 - MESIN HITUNG
  * Hanya rumus. Tidak membaca Sheet, tidak mengirim email. Uang dihitung dalam halala (1 SAR = 100)
  * supaya tidak ada selisih pembulatan. Jangan diubah tanpa menjalankan ulang uji.
  */
@@ -190,7 +192,8 @@ const Mesin = (function () {
   /** Ubah jumlah (satuan 1/100) antar mata uang. Dibulatkan setengah ke atas; rupiah ke rupiah utuh. */
   function konversi(h, dari, ke, kurs) {
     if (dari === ke) return h;
-    const k = periksaKurs(kurs), a = pecahan(mata(dari), k), b = pecahan(mata(ke), k), minus = h < 0, sat = ke === 'IDR' ? BigInt(100) : BigInt(1);
+    // Batas kewarasan diperiksa saat kurs dimasukkan. Kurs tagih berbufer boleh di luar batas itu.
+    const k = kurs && kurs.IDR > 0 && kurs.USD > 0 ? kurs : periksaKurs(null), a = pecahan(mata(dari), k), b = pecahan(mata(ke), k), minus = h < 0, sat = ke === 'IDR' ? BigInt(100) : BigInt(1);
     const atas = BigInt(Math.abs(h)) * a[0] * b[1], bawah = a[1] * b[0] * sat;
     const n = Number((atas * BigInt(2) + bawah) / (bawah * BigInt(2)) * sat);
     return minus ? -n : n;
@@ -439,7 +442,7 @@ const Mesin = (function () {
 })();
 
 /**
- * PURE BROKER V29 - PENYIMPANAN (Google Sheet)
+ * PURE BROKER V30 - PENYIMPANAN (Google Sheet)
  * Sumber kebenaran adalah kolom DATA (JSON). Kolom lain hanya cermin agar mudah dibaca;
  * mengubah cermin di Sheet tidak mengubah aplikasi. Kecuali tab "Katalog", yang memang boleh diedit Pemilik.
  */
@@ -454,7 +457,9 @@ const TABEL = {
   Pesanan: ['Nomor', 'Total jual SAR', 'Status'],
   Kas: ['Tanggal', 'Jenis', 'Jumlah', 'Mata uang', 'Pesanan', 'Catatan'],
   Kurs: ['Tanggal', 'Rupiah per SAR', 'SAR per dolar', 'Cara', 'Status'],
-  Abaikan: ['Temuan', 'Alasan']
+  Abaikan: ['Temuan', 'Alasan'],
+  LA: ['Nomor', 'Paket', 'Berangkat', 'Jamaah', 'Harga per jamaah', 'Mata uang', 'Status'],
+  KasLA: ['Tanggal', 'Jenis', 'Jumlah', 'Mata uang', 'Paket', 'Catatan']
 };
 const CERMIN = {
   Pengguna: function (d) { return [d.email, d.nama, d.peran, d.aktif ? 'Ya' : 'Tidak']; },
@@ -467,16 +472,19 @@ const CERMIN = {
   Pesanan: function (d) { return [d.nomor, d.total.jual, d.status]; },
   Kas: function (d) { return [d.tanggal, d.membalik ? 'PEMBALIK ' + d.jenis : d.jenis, d.membalik ? -d.jumlah : d.jumlah, d.mata, d.nomor, d.catatan]; },
   Kurs: function (d) { return [d.tanggal, d.IDR, d.USD, d.cara, d.status]; },
-  Abaikan: function (d) { return [d.kunci, d.alasan]; }
+  Abaikan: function (d) { return [d.kunci, d.alasan]; },
+  LA: function (d) { return [d.nomor, d.isi.nama, d.isi.berangkat, d.isi.bayar, d.hasil ? d.hasil.harga : 0, d.isi.mata_jual, d.status]; },
+  KasLA: function (d) { return CERMIN.Kas(d); }
 };
 const KEPALA_AUDIT = ['No', 'Waktu', 'Oleh', 'Tindakan', 'Objek', 'Sidik', 'ISI'];
 const BATAS_SEL = 45000; // batas Google Sheet 50.000 karakter per sel
 
-function buku_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+function buku_() { return SIMPANAN._buku || (SIMPANAN._buku = SpreadsheetApp.getActiveSpreadsheet()); }
 function lembar_(nama) {
+  const k = SIMPANAN._lembar = SIMPANAN._lembar || {}; if (k[nama]) return k[nama];
   const s = buku_().getSheetByName(nama);
   if (!s) throw Mesin.Salah('Aplikasi belum dipasang: tab "' + nama + '" tidak ada. Jalankan menu Pure Broker > Pasang.');
-  return s;
+  return k[nama] = s;
 }
 /** Tanda ' di depan membuat Sheet menyimpan teks apa adanya: tidak jadi rumus, tanggal, atau angka. */
 function teksSel_(v) { return typeof v === 'number' ? v : (v === '' || v === null || v === undefined ? '' : "'" + String(v)); }
@@ -494,7 +502,7 @@ function hariIni_() { return Utilities.formatDate(new Date(), 'Asia/Jakarta', 'y
 let SIMPANAN = {}; // tabel yang sudah dibaca dalam satu permintaan, supaya Sheet tidak dibaca berulang
 
 /** Catatan uji coba dan catatan nyata tidak pernah tercampur: yang tampil hanya milik mode sekarang. */
-const BERMODE = ['Permintaan', 'Paket', 'Konfirmasi', 'Penawaran', 'Pesanan', 'Kas'];
+const BERMODE = ['Permintaan', 'Paket', 'Konfirmasi', 'Penawaran', 'Pesanan', 'Kas', 'LA', 'KasLA'];
 function mode_() { if (!SIMPANAN._mode) SIMPANAN._mode = pengaturan_().mode; return SIMPANAN._mode; }
 function semua_(tabel) {
   const x = semuaMode_(tabel);
@@ -509,15 +517,46 @@ function semuaMode_(tabel) {
     o._baris = b[0]; return o;
   });
 }
+/**
+ * Salinan cepat di CacheService. Membaca belasan tab makan 5-8 detik; salinan ini makan kurang dari 1 detik.
+ * Salinan hanya dipakai bila dibuat pada ujung audit yang sama persis, jadi salinan lama tidak pernah terpakai.
+ */
+const POTONG = 30000; // batas Google 100 KB per kunci
+function ujung_() { if (SIMPANAN._ujung === undefined) SIMPANAN._ujung = PropertiesService.getScriptProperties().getProperty('UJUNG_AUDIT') || ''; return SIMPANAN._ujung; }
+function dariSalinan_(tabel) {
+  if (SIMPANAN._langsung) return null;
+  if (SIMPANAN._salinan === undefined) {
+    SIMPANAN._salinan = null;
+    try {
+      const u = ujung_(), c = CacheService.getScriptCache(), i = JSON.parse(c.get('SALINAN') || 'null');
+      if (u && i && i.ujung === u) {
+        const kunci = []; for (let k = 0; k < i.n; k++) kunci.push(i.id + '_' + k);
+        const b = c.getAll(kunci); if (kunci.every(function (k) { return typeof b[k] === 'string'; })) SIMPANAN._salinan = JSON.parse(kunci.map(function (k) { return b[k]; }).join(''));
+      }
+    } catch (e) { console.warn('Salinan cepat tidak terpakai: ' + e.message); }
+  }
+  return SIMPANAN._salinan && SIMPANAN._salinan[tabel] ? SIMPANAN._salinan[tabel] : null;
+}
+/** Dipanggil di akhir permintaan, setelah semua tersimpan di Sheet. Gagal pun tidak apa-apa: berikutnya dibaca dari Sheet. */
+function simpanSalinan_() {
+  // Hanya setelah permintaan yang memang membaca seluruh data layar.
+  if (SIMPANAN._langsung || !SIMPANAN.Pesanan || !SIMPANAN.LA || (SIMPANAN._salinan && !SIMPANAN._berubah)) return;
+  try {
+    Object.keys(TABEL).forEach(function (t) { if (!SIMPANAN[t]) SIMPANAN[t] = bacaTabel_(t); });
+    const o = {}, isi = {}, id = Utilities.getUuid(); Object.keys(TABEL).forEach(function (t) { o[t] = SIMPANAN[t]; });
+    const s = JSON.stringify(o), n = Math.ceil(s.length / POTONG); if (n > 60 || !ujung_()) return;
+    for (let k = 0; k < n; k++) isi[id + '_' + k] = s.slice(k * POTONG, (k + 1) * POTONG);
+    const c = CacheService.getScriptCache(); c.putAll(isi, 21600); c.put('SALINAN', JSON.stringify({ ujung: ujung_(), id: id, n: n }), 21600);
+  } catch (e) { console.warn('Salinan cepat gagal: ' + e.message); }
+}
 function bacaTabel_(tabel) {
-  const s = lembar_(tabel), n = s.getLastRow() - 1;
-  if (n < 1) return [];
-  const kolomData = TABEL[tabel].length + 5;
-  const nilai = s.getRange(2, 1, n, kolomData).getValues(), hasil = [];
-  for (let i = 0; i < nilai.length; i++) {
+  const cepat = dariSalinan_(tabel); if (cepat) return cepat;
+  // Satu kali panggilan ke Sheet per tabel: setiap panggilan makan 0,1-0,3 detik.
+  const kolomData = TABEL[tabel].length + 5, nilai = lembar_(tabel).getDataRange().getValues(), hasil = [];
+  for (let i = 1; i < nilai.length; i++) {
     const mentah = String(nilai[i][kolomData - 1] || '');
     if (!mentah) continue;
-    hasil.push([i + 2, mentah]);
+    hasil.push([i + 1, mentah]);
   }
   return hasil;
 }
@@ -537,24 +576,32 @@ function simpan_(tabel, d, u, tindakan, rinci) {
   if (!c.dibuat) { c.dibuat = c.diubah; c.pembuat = u.id; }
   const isi = json_(c);
   const sel = [[teksSel_(c.id), c.rev].concat(CERMIN[tabel](c).map(teksSel_), [teksSel_(c.diubah), teksSel_(u.nama), isi])];
-  const s = lembar_(tabel);
-  delete SIMPANAN[tabel];
-  s.getRange(baris || s.getLastRow() + 1, 1, 1, sel[0].length).setValues(sel);
+  const s = lembar_(tabel), ke = baris || s.getLastRow() + 1;
+  // Bila tab diurutkan atau barisnya dihapus dengan tangan, jangan sampai menimpa catatan lain.
+  if (baris && String(s.getRange(baris, 1).getValue()) !== c.id) { PropertiesService.getScriptProperties().setProperty('UJUNG_AUDIT', ujung_() + ' '); throw Mesin.Salah('Susunan tab "' + tabel + '" berubah di Google Sheet. Kembalikan lewat Riwayat versi, lalu muat ulang.'); }
+  s.getRange(ke, 1, 1, sel[0].length).setValues(sel);
+  // Salinan di memori ikut diperbarui, jadi tabel tidak perlu dibaca ulang.
+  if (SIMPANAN[tabel]) { const l = SIMPANAN[tabel].filter(function (b) { return b[0] === ke; })[0]; if (l) l[1] = isi; else SIMPANAN[tabel].push([ke, isi]); }
   audit_(u, tindakan, tabel + ':' + c.id, { rev: c.rev, rinci: rinci || '', sidik: sidik_(isi), data: c });
-  c._baris = baris || s.getLastRow();
+  c._baris = ke;
   return c;
 }
 /** Jejak audit berantai: setiap baris memuat sidik baris sebelumnya. */
 function audit_(u, tindakan, objek, rincian) {
-  const s = lembar_('Audit'), n = s.getLastRow();
-  const lalu = n > 1 ? String(s.getRange(n, 6).getValue()) : 'AWAL';
+  const s = lembar_('Audit'), a = SIMPANAN._audit, n = a ? a.n : s.getLastRow();
+  const uj = ujung_().trim().split('|'), lalu = a ? a.sidik : n > 1 ? (Number(uj[0]) === n - 1 && uj[1] ? uj[1] : String(s.getRange(n, 6).getValue())) : 'AWAL';
   const isi = JSON.stringify(Object.assign({ no: n, waktu: kini_(), oleh: u.id, tindakan: tindakan, objek: objek }, rincian || {}));
   const sidik = sidik_(lalu + '|' + isi);
   s.getRange(n + 1, 1, 1, 7).setValues([[n, teksSel_(kini_()), teksSel_(u.nama), teksSel_(tindakan), teksSel_(objek), teksSel_(sidik), isi]]);
   PropertiesService.getScriptProperties().setProperty('UJUNG_AUDIT', n + '|' + sidik);
+  SIMPANAN._audit = { n: n + 1, sidik: sidik }; SIMPANAN._ujung = n + '|' + sidik; SIMPANAN._berubah = true;
 }
 /** Periksa rantai audit dan cocokkan setiap catatan dengan jejak terakhirnya. */
 function periksaKeutuhan_() {
+  const biasa = SIMPANAN; SIMPANAN = { _langsung: true }; // selalu baca Sheet yang sebenarnya
+  try { return keutuhan_(); } finally { SIMPANAN = biasa; }
+}
+function keutuhan_() {
   const s = lembar_('Audit'), n = s.getLastRow() - 1, masalah = [], akhir = {};
   let lalu = 'AWAL';
   if (n > 0) s.getRange(2, 1, n, 7).getValues().forEach(function (r, i) {
@@ -612,17 +659,19 @@ function opsiKatalog_(baris) {
   return Object.keys(h).map(function (k) { return h[k]; });
 }
 
+function tulisPengaturan_(b) { const s = JSON.stringify(b); PropertiesService.getScriptProperties().setProperty('PENGATURAN', s); SIMPANAN._atur = s; delete SIMPANAN._mode; }
 function pengaturan_() {
   const bawaan = { usaha: 'Pure Broker', kontak: '', target: 2000, syarat: '', mode: 'UJI', jeda: '', staf_terima: false, mata_jasa: 'SAR', bufer_idr: 0, bufer_usd: 0, rev: 0 };
-  const s = PropertiesService.getScriptProperties().getProperty('PENGATURAN');
+  if (SIMPANAN._atur === undefined) SIMPANAN._atur = PropertiesService.getScriptProperties().getProperty('PENGATURAN');
+  const s = SIMPANAN._atur;
   return s ? Object.assign(bawaan, JSON.parse(s)) : bawaan;
 }
 
 /**
- * PURE BROKER V29 - LAYANAN: login, hak akses, aturan bisnis.
+ * PURE BROKER V30 - LAYANAN: login, hak akses, aturan bisnis.
  * Pintu masuk web hanya doGet() dan api(). Semua fungsi lain berakhiran "_" sehingga tidak bisa dipanggil dari luar.
  */
-const VERSI = '29.0';
+const VERSI = '30.0';
 const MAKAN = ['Bebas', 'Tanpa makan', 'Sarapan', 'Makan dua kali', 'Makan tiga kali'];
 /** Gerbang produksi: setiap butir wajib punya tautan bukti. */
 const GERBANG = [['uat', 'Uji staf selesai: 24 skenario, tanpa cacat berat yang masih terbuka'], ['cadangan', 'Satu cadangan sudah dibuka dan isinya diperiksa'], ['kontrak', 'Kontrak pemasok dan bukti hak jual sudah diperiksa'], ['hukum', 'Perjanjian jasa dengan travel, pajak, dan pencatatan uang sudah disetujui penasihat'], ['akun', 'Verifikasi 2 langkah aktif di akun Google pemilik']];
@@ -655,6 +704,7 @@ function api(teksPermintaan) {
     if (kunci) SpreadsheetApp.flush();
     const out = { ok: true, d: hasil === undefined ? null : hasil };
     if (t.tulis && !t.umum) out.muat = muat_(u);
+    if (!t.umum) simpanSalinan_();
     return JSON.stringify(out);
   } catch (e) {
     if (e.bisnis) return JSON.stringify({ ok: false, e: e.message, keluar: !!e.keluar, ragu: e.ragu });
@@ -805,11 +855,13 @@ function muat_(u) {
   // Rekening dan dokumen kontrak hanya untuk Pemilik. Staf menerimanya lewat instruksi pembayaran yang sudah diperiksa.
   if (!owner) pemasok.forEach(function (s) { delete s.rekening; delete s.bukti; });
   const m = { paket: paket, konf: konf, pen: pen, pes: pes, minta: minta, travel: travel, pemasok: pemasok, orang: orang };
+  Object.assign(m, muatLA_(u));
   minta.forEach(function (r) { Object.assign(r, tahap_(r, m)); });
   minta.sort(function (a, b) { return a.batas_jawab < b.batas_jawab ? -1 : a.batas_jawab > b.batas_jawab ? 1 : 0; });
   return {
     versi: VERSI, hari_ini: hariIni_(), kurs: kursKini_(), kurs_semua: semua_('Kurs').slice(-30).map(bersih_), pindai: owner ? bacaP_('PINDAI') : null, promo: PROMO, alasan: ALASAN_GAGAL, makan: MAKAN, gerbang: owner ? GERBANG : [], aku: { id: u.id, nama: u.nama, email: u.email, peran: u.peran }, atur: at,
     travel: travel, pemasok: pemasok, permintaan: minta, paket: paket, konfirmasi: konf, penawaran: pen, pesanan: pes, kas: owner ? kas : [],
+    la: m.la, kasla: m.kasla, pilihan_la: { jenis: JENIS_LA },
     pengguna: orang.filter(function (x) { return owner || x.id === u.id; }), perhatian: perhatian_(u, m)
   };
 }
@@ -823,10 +875,14 @@ function tahap_(r, m) {
   const tr = m.travel.filter(function (x) { return x.id === r.travel_id; })[0], pt = m.orang.filter(function (x) { return x.id === r.petugas; })[0];
   if (tr && tr.status === 'DITAHAN') return o('Travel ditahan', 'Selesaikan masalah travel');
   if (!pt || !pt.aktif) return o('Petugas nonaktif', 'Alihkan ke petugas lain');
+  const la = m.la.filter(function (x) { return x.permintaan_id === r.id && LA_TERBUKA.indexOf(x.status) >= 0; }), adaLA = function (s) { return la.some(function (x) { return x.kini === s; }); };
+  if (adaLA('TERKIRIM')) return o('Menunggu jawaban travel', 'Hubungi travel');
+  if (adaLA('DISETUJUI')) return o('Siap dikirim', 'Kirim paket LA ke travel');
+  if (adaLA('MENUNGGU OWNER')) return o('Menunggu Pemilik', 'Pemilik memeriksa paket LA');
   if (ada('TERKIRIM')) return o('Menunggu jawaban travel', 'Hubungi travel');
   if (ada('DISETUJUI')) return o('Siap dikirim', 'Kirim penawaran ke travel');
   if (ada('MENUNGGU OWNER')) return o('Menunggu Pemilik', 'Pemilik memeriksa penawaran');
-  if (!ps.length) return o('Baru', 'Susun paket');
+  if (!ps.length) return la.length ? o('Menyusun paket LA', 'Lengkapi harga komponen') : o('Baru', 'Susun paket');
   const siap = ps.some(function (p) { const hs = Mesin.daftarHotel(p.isi); return hs.length && !p.perkiraan.kurang.length && hs.every(function (h) { return ks.some(function (k) { return k.paket_id === p.id && k.hotel.id === h.id && k.kini === 'SAH'; }); }); });
   if (siap) return o('Harga lengkap', 'Buat penawaran');
   if (ks.some(function (k) { return k.kini === 'MENUNGGU'; })) return o('Menunggu Pemilik', 'Pemilik memeriksa harga pemasok');
@@ -859,6 +915,7 @@ function perhatian_(u, m) {
     });
     if (s.keluar <= hari) tambah(3, s.nomor + ': tamu sudah keluar, tutup pesanan supaya jasa bisa ditagih', 'pesanan', s.id);
   });
+  perhatianLA_(u, m.la, tambah);
   m.konf.forEach(function (k) {
     if (k.status === 'MENUNGGU' && owner) tambah(2, 'Periksa konfirmasi ' + k.hotel.hotel, 'paket', k.paket_id);
     if (k.kini === 'SAH' && jam(k.berlaku_sampai) < 48 && !m.pes.some(function (s) { return s.paket_id === k.paket_id; })) tambah(2, 'Harga ' + k.hotel.hotel + ' berakhir ' + k.berlaku_sampai.replace('T', ' ') + ' WIB', 'paket', k.paket_id);
@@ -896,6 +953,7 @@ function tutupPermintaan_(d, u) {
   if (x.status !== 'TERBUKA') throw Mesin.Salah('Permintaan sudah ditutup');
   x.kategori = pilih_(d.kategori, ALASAN_GAGAL, 'alasan'); x.alasan = Mesin.teks(d.alasan, 'Penjelasan', 300, true); x.status = 'TIDAK JADI';
   batalkanPenawaran_(x.id, '', 'Permintaan ditutup', u);
+  semua_('LA').forEach(function (l) { if (l.permintaan_id === x.id && LA_TERBUKA.indexOf(l.status) >= 0 && l.status !== 'DITOLAK') { l.status = 'DITOLAK'; l.alasan = 'Permintaan ditutup'; simpan_('LA', l, u, 'PAKET LA DITOLAK', l.alasan); } });
   simpan_('Permintaan', x, u, 'TUTUP PERMINTAAN', x.kategori);
 }
 function batalkanPenawaran_(permintaanId, kecuali, alasan, u) {
@@ -1096,7 +1154,7 @@ function catatKas_(d, u) {
   simpan_('Pesanan', s, u, 'CATAT UANG', jenis + ' ' + x.jumlah + ' ' + mt);
 }
 function cekBuktiBaru_(bukti) {
-  const kas = semua_('Kas'), balik = {}; kas.forEach(function (k) { if (k.membalik) balik[k.membalik] = 1; });
+  const kas = semua_('Kas').concat(semua_('KasLA')), balik = {}; kas.forEach(function (k) { if (k.membalik) balik[k.membalik] = 1; });
   const x = kas.filter(function (k) { return !k.membalik && !balik[k.id] && kunciBukti_(k.bukti) === kunciBukti_(bukti); })[0];
   if (x) throw Mesin.Salah('Bukti ini sudah dipakai di ' + x.nomor + '. Satu transfer hanya dicatat sekali.');
 }
@@ -1200,14 +1258,14 @@ function simpanPengguna_(d, u) {
 }
 function simpanAturan_(d, u) {
   const a = pengaturan_(); if (a.rev !== d.rev) throw Mesin.Salah('Pengaturan sudah diubah. Muat ulang.');
-  const b = Object.assign({}, a, { usaha: Mesin.teks(d.usaha, 'Nama usaha', 100, true), kontak: Mesin.teks(d.kontak, 'Kontak', 200), target: Mesin.sar(Mesin.uang(d.target, 'Target hasil', true)), syarat: Mesin.teks(d.syarat, 'Syarat umum', 2000), staf_terima: d.staf_terima === true, mata_jasa: Mesin.mata(d.mata_jasa), bufer_idr: persen_(d.bufer_idr, 'Bufer rupiah'), bufer_usd: persen_(d.bufer_usd, 'Bufer dolar'), rev: a.rev + 1 });
-  properti_().setProperty('PENGATURAN', JSON.stringify(b)); audit_(u, 'UBAH PENGATURAN', 'Pengaturan', { sebelum: a, sesudah: b });
+  const b = Object.assign({}, a, { usaha: Mesin.teks(d.usaha, 'Nama usaha', 100, true), kontak: Mesin.teks(d.kontak, 'Kontak', 200), rekening: d.rekening === undefined ? a.rekening || '' : Mesin.teks(d.rekening, 'Rekening usaha', 300), target: Mesin.sar(Mesin.uang(d.target, 'Target hasil', true)), syarat: Mesin.teks(d.syarat, 'Syarat umum', 2000), staf_terima: d.staf_terima === true, mata_jasa: Mesin.mata(d.mata_jasa), bufer_idr: persen_(d.bufer_idr, 'Bufer rupiah'), bufer_usd: persen_(d.bufer_usd, 'Bufer dolar'), rev: a.rev + 1 });
+  tulisPengaturan_(b); audit_(u, 'UBAH PENGATURAN', 'Pengaturan', { sebelum: a, sesudah: b });
 }
 function persen_(x, nama) { const v = x === undefined || x === null ? 0 : x; if (typeof v !== 'number' || !(v >= 0 && v <= 10)) throw Mesin.Salah(nama + ' harus 0 sampai 10 persen'); return Math.round(v * 100) / 100; }
 function jeda_(d, u) {
   if (typeof d.jeda !== 'boolean') throw Mesin.Salah('Pilih jeda atau lanjutkan'); // kiriman rusak tidak boleh mencabut jeda
   const a = pengaturan_(); a.jeda = d.jeda === true ? Mesin.teks(d.alasan, 'Alasan jeda', 300, true) : ''; a.rev++;
-  properti_().setProperty('PENGATURAN', JSON.stringify(a)); audit_(u, a.jeda ? 'JEDA USAHA' : 'LANJUTKAN USAHA', 'Pengaturan', { alasan: a.jeda, sesudah: a });
+  tulisPengaturan_(a); audit_(u, a.jeda ? 'JEDA USAHA' : 'LANJUTKAN USAHA', 'Pengaturan', { alasan: a.jeda, sesudah: a });
 }
 /** Satu arah: catatan uji coba tetap ada di Sheet tetapi tidak tampil lagi, dan mode nyata mulai dari kosong. */
 function bukaProduksi_(d, u) {
@@ -1219,7 +1277,7 @@ function bukaProduksi_(d, u) {
   if (periksaKeutuhan_().jumlah) throw Mesin.Salah('Pemeriksaan keutuhan data menemukan masalah. Selesaikan dulu.');
   if (d.ketik !== 'BUKA PRODUKSI') throw Mesin.Salah('Ketik BUKA PRODUKSI untuk memastikan');
   a.mode = 'NYATA'; a.gerbang = { bukti: g, oleh: u.id, waktu: kini_() }; a.rev++;
-  properti_().setProperty('PENGATURAN', JSON.stringify(a)); delete SIMPANAN._mode;
+  tulisPengaturan_(a);
   audit_(u, 'BUKA PRODUKSI', 'Pengaturan', { sesudah: a });
 }
 function riwayat_(d, u) {
@@ -1267,11 +1325,15 @@ const TINDAKAN_ = {
   kursPutus: { tulis: true, owner: true, f: function (d, u) { return kursPutus_(d, u); } },
   pindai: { tulis: true, owner: true, f: function () { return pindai_(); } },
   abaikan: { tulis: true, owner: true, f: function (d, u) { return abaikan_(d, u); } },
+  la: { tulis: true, f: function (d, u) { return simpanLA_(d, u); } },
+  langkahLA: { tulis: true, f: function (d, u) { return langkahLA_(d, u); } },
+  kasLA: { tulis: true, owner: true, f: function (d, u) { return catatKasLA_(d, u); } },
+  balikKasLA: { tulis: true, owner: true, f: function (d, u) { return balikKasLA_(d, u); } },
   bukaProduksi: { tulis: true, owner: true, f: bukaProduksi_ }
 };
 
 /**
- * PURE BROKER V29 - PEMASANGAN, MENU, TUGAS HARIAN, UJI MANDIRI
+ * PURE BROKER V30 - PEMASANGAN, MENU, TUGAS HARIAN, UJI MANDIRI
  * Fungsi tanpa akhiran "_" bisa dipanggil siapa pun lewat web, jadi semuanya memeriksa pemanggil lebih dulu.
  */
 function onOpen() {
@@ -1304,7 +1366,7 @@ function pulihkanPengaturan_() {
   if (n < 2 || p.getProperty('UJUNG_AUDIT')) return false;
   let akhir = null;
   s.getRange(2, 5, n - 1, 3).getValues().forEach(function (r) { if (String(r[0]) === 'Pengaturan') akhir = JSON.parse(String(r[2])).sesudah || akhir; });
-  if (akhir) p.setProperty('PENGATURAN', JSON.stringify(akhir));
+  if (akhir) tulisPengaturan_(akhir);
   p.setProperty('UJUNG_AUDIT', (n - 1) + '|' + String(s.getRange(n, 6).getValue()));
   SIMPANAN = {};
   return true;
@@ -1357,6 +1419,10 @@ function cadangkan_() {
 function tugasHarian(e) {
   if (!e || !e.triggerUid || !ScriptApp.getProjectTriggers().some(function (t) { return t.getUniqueId() === String(e.triggerUid); })) throw new Error('Ditolak');
   const p = PropertiesService.getScriptProperties(), lalu = p.getProperty('CADANGAN'), baris = [];
+  const kunci = LockService.getScriptLock(); kunci.waitLock(60000); // jangan menulis bersamaan dengan pengguna
+  try { tugasHarian_(p, lalu, baris); } finally { SpreadsheetApp.flush(); kunci.releaseLock(); }
+}
+function tugasHarian_(p, lalu, baris) {
   SIMPANAN = {}; bersihkanSesi_();
   if (!lalu || Date.now() - Date.parse(lalu) > 6.5 * 86400000) baris.push('Cadangan: ' + cadangkan_());
   try { perbaruiKurs_({ id: 'otomatis', nama: 'Tugas harian' }); } catch (e) { baris.push('Kurs gagal diperbarui: ' + e.message); }
@@ -1401,7 +1467,7 @@ function ujiMandiri_() {
 }
 
 /**
- * PURE BROKER V29 - PENJAGA: kurs dari dua sumber, pendeteksi salah ketik dan data ganda.
+ * PURE BROKER V30 - PENJAGA: kurs dari dua sumber, pendeteksi salah ketik dan data ganda.
  * Prinsip: yang pasti salah DITOLAK; yang mencurigakan DITANYAKAN sebelum tersimpan; yang lolos dicari lagi setiap hari.
  */
 const KURS_MAKS_HARI = 3, BEDA_SUMBER = 1, BEDA_HARIAN = 4; // persen
@@ -1547,6 +1613,10 @@ function raguKas_(x, s, kas) {
 
 /* ---------- PEMERIKSAAN SELURUH DATA ---------- */
 function pindai_() {
+  const biasa = SIMPANAN; SIMPANAN = { _langsung: true }; // periksa Sheet yang sebenarnya, bukan salinan cepat
+  try { return pindaiIsi_(); } finally { SIMPANAN = biasa; }
+}
+function pindaiIsi_() {
   const a = [], abai = {}, tambah = function (kunci, tingkat, teks, ke, id) { a.push({ kunci: kunci, tingkat: tingkat, teks: teks, ke: ke || '', id: id || '' }); };
   semua_('Abaikan').forEach(function (x) { abai[x.kunci] = 1; });
   const pasangan = function (l, f) { for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) f(l[i], l[j], [l[i].id, l[j].id].sort().join('~')); };
@@ -1558,11 +1628,12 @@ function pindai_() {
     });
   });
   pasangan(semua_('Permintaan'), function (x, y, k) { if (samaPermintaan_(x, y)) tambah('minta~' + k, 2, 'Permintaan mungkin ganda: ' + x.nomor + ' dan ' + y.nomor, 'permintaan', y.id); });
-  const kas = semua_('Kas'), balik = {}; kas.forEach(function (k) { if (k.membalik) balik[k.membalik] = 1; });
+  pindaiLA_(tambah);
+  const kas = semua_('Kas').concat(semua_('KasLA').map(function (k) { k.la = 1; return k; })), balik = {}; kas.forEach(function (k) { if (k.membalik) balik[k.membalik] = 1; });
   const hidup = kas.filter(function (k) { return !k.membalik && !balik[k.id]; });
   pasangan(hidup, function (x, y, k) {
-    if (kunciBukti_(x.bukti) === kunciBukti_(y.bukti)) tambah('bukti~' + k, 1, 'Bukti transfer yang sama tercatat dua kali: ' + x.nomor + ' dan ' + y.nomor, 'pesanan', y.pesanan_id);
-    else if (kembarKas_(x, y)) tambah('kas~' + k, x.pesanan_id === y.pesanan_id ? 1 : 3, 'Jumlah sama persis dalam 7 hari: ' + x.jumlah.toLocaleString('id-ID') + ' ' + x.mata + ' di ' + x.nomor + (x.pesanan_id === y.pesanan_id ? '' : ' dan ' + y.nomor), 'pesanan', y.pesanan_id);
+    if (kunciBukti_(x.bukti) === kunciBukti_(y.bukti)) tambah('bukti~' + k, 1, 'Bukti transfer yang sama tercatat dua kali: ' + x.nomor + ' dan ' + y.nomor, y.la ? 'la' : 'pesanan', y.pesanan_id);
+    else if (kembarKas_(x, y)) tambah('kas~' + k, x.pesanan_id === y.pesanan_id ? 1 : 3, 'Jumlah sama persis dalam 7 hari: ' + x.jumlah.toLocaleString('id-ID') + ' ' + x.mata + ' di ' + x.nomor + (x.pesanan_id === y.pesanan_id ? '' : ' dan ' + y.nomor), y.la ? 'la' : 'pesanan', y.pesanan_id);
   });
   semua_('Pesanan').forEach(function (s) {
     const j = Mesin.jumlahkan(s.butir, s.total.biaya);
@@ -1596,6 +1667,266 @@ function abaikan_(d, u) {
   return pindai_();
 }
 
+/**
+ * PURE BROKER V30 - PAKET LA: hotel, tiket, visa, bus, handling dalam satu harga per jamaah.
+ * Dua peran, dipilih per paket:
+ * PENJUAL   = semua uang travel masuk ke usaha, lalu usaha membayar tiap pemasok dan menanggung selisih kurs.
+ * PERANTARA = travel membayar tiap pemasok langsung; usaha hanya menagih jasa.
+ * Karena itu kasnya dipisah (tab KasLA) dan tidak pernah bercampur dengan alur hotel.
+ */
+const JENIS_LA = ['Tiket', 'Hotel', 'Visa', 'Transportasi', 'Handling', 'Muthowif', 'Perlengkapan', 'Lainnya'];
+const SATUAN_LA = ['ORANG', 'ROMBONGAN', 'KAMAR_MALAM'];
+const TL_LA = ['DITANGGUNG', 'BAYAR', 'PEMASOK']; // gratis dan dibebankan ke jamaah | TL bayar sendiri | gratis dari pemasok
+const UNTUNG_LA = ['NOMINAL', 'PERSEN', 'JUAL'];
+const PERAN_LA = ['PENJUAL', 'PERANTARA'];
+const KAS_LA = { PENJUAL: ['TRAVEL_BAYAR', 'TRAVEL_REFUND', 'BAYAR_KOMPONEN', 'REFUND_KOMPONEN', 'BIAYA'], PERANTARA: ['TRAVEL_BAYAR', 'TRAVEL_REFUND', 'LANGSUNG_KOMPONEN', 'LANGSUNG_REFUND', 'BIAYA'] };
+const LA_TERBUKA = ['DRAF', 'MENUNGGU OWNER', 'DISETUJUI', 'TERKIRIM', 'DITOLAK'];
+
+function tanggalLA_(x, nama) { if (!x) return ''; Mesin.tgl(x, nama); return x; }
+/** Rapikan isian. Draf boleh belum lengkap; harga 0 berarti belum diisi. */
+function rapikanLA_(p) {
+  if (!p || typeof p !== 'object') throw Mesin.Salah('Paket tidak terbaca');
+  const J = Mesin.mata(p.mata_jual), B = Mesin.bulat, T = Mesin.teks, id = {};
+  Mesin.tgl(p.berangkat, 'Tanggal berangkat');
+  if (!Array.isArray(p.komponen) || p.komponen.length > 40) throw Mesin.Salah('Isi paling banyak 40 komponen');
+  const komponen = p.komponen.map(function (k, i) {
+    const n = 'Komponen ' + (i + 1), satuan = pilih_(k.satuan, SATUAN_LA, 'satuan ' + n), tl = pilih_(k.tl, TL_LA, 'perlakuan TL ' + n), mata = Mesin.mata(k.mata), kid = T(k.id, n + ': kode', 40, true);
+    if (id[kid]) throw Mesin.Salah(n + ': kode ganda'); id[kid] = 1;
+    if (tl === 'PEMASOK' && satuan !== 'ORANG') throw Mesin.Salah(n + ': "gratis dari pemasok" hanya untuk harga per orang');
+    const o = { id: kid, jenis: pilih_(k.jenis, JENIS_LA, 'jenis ' + n), nama: T(k.nama, n + ': nama', 120, true), harga: Mesin.sar(Mesin.uangM(k.harga || 0, n + ': harga', mata, true)), mata: mata, satuan: satuan, tl: tl, pemasok: T(k.pemasok, n + ': pemasok', 120), pasti: k.pasti === true, bukti: bukti_(k.bukti, k.pasti === true), berlaku: tanggalLA_(k.berlaku, n + ': berlaku sampai'), batas_bayar: tanggalLA_(k.batas_bayar, n + ': batas bayar') };
+    if (satuan === 'KAMAR_MALAM') { o.kamar = B(k.kamar, n + ': kamar', 1, 5000); o.malam = B(k.malam, n + ': malam', 1, 60); }
+    return o;
+  });
+  const u = p.untung || {}, cara = pilih_(u.cara, UNTUNG_LA, 'cara menghitung untung');
+  const nilai = cara === 'PERSEN' ? u.nilai || 0 : Mesin.sar(Mesin.uangM(u.nilai || 0, cara === 'JUAL' ? 'Harga jual' : 'Untung per jamaah', J, true));
+  if (cara === 'PERSEN' && !(typeof nilai === 'number' && nilai >= 0 && nilai <= 100)) throw Mesin.Salah('Persentase untung harus 0 sampai 100');
+  return {
+    peran: pilih_(p.peran, PERAN_LA, 'peran: penjual atau perantara'), nama: T(p.nama, 'Nama paket', 120, true), travel_id: T(p.travel_id, 'Travel', 40, true), berangkat: p.berangkat, hari: B(p.hari, 'Jumlah hari program', 1, 90), kembali: Mesin.tambahHari(p.berangkat, p.hari - 1),
+    bayar: B(p.bayar, 'Jamaah yang membayar', 1, 10000), gratis: B(p.gratis || 0, 'TL', 0, 500), min_pax: B(p.min_pax || 1, 'Minimal pax', 1, 10000), mata_jual: J, kelipatan: Mesin.sar(Mesin.uangM(p.kelipatan || 0, 'Pembulatan', J, true)),
+    untung: { cara: cara, nilai: nilai }, komponen: komponen, dp: Mesin.sar(Mesin.uangM(p.dp || 0, 'Uang muka', J, true)), batas_dp: tanggalLA_(p.batas_dp, 'Batas uang muka'), batas_lunas: tanggalLA_(p.batas_lunas, 'Batas pelunasan'),
+    berlaku_sampai: p.berlaku_sampai ? (wib_(p.berlaku_sampai, 'Penawaran berlaku sampai'), p.berlaku_sampai) : '', tidak_termasuk: T(p.tidak_termasuk, 'Tidak termasuk', 600), syarat: T(p.syarat, 'Syarat pembayaran dan pembatalan', 1500), catatan: T(p.catatan, 'Catatan internal', 1000)
+  };
+}
+function jumlahLA_(k, bayar, gratis) { return k.satuan === 'ORANG' ? (k.tl === 'PEMASOK' ? bayar : bayar + gratis) : k.satuan === 'ROMBONGAN' ? 1 : k.kamar * k.malam; }
+/**
+ * Harga per jamaah dalam mata uang jual. Semua hitungan dalam satuan 1/100.
+ * Cadangan kurs hanya dikenakan pada komponen yang mata uangnya berbeda dari harga jual.
+ */
+function hitungLA_(p, kurs, bufer) {
+  const jasaSaja = p.peran === 'PERANTARA'; if (jasaSaja) bufer = { idr: 0, usd: 0 }; // travel membayar pemasok sendiri, jadi kurs bukan risiko kita
+  const J = p.mata_jual, sat = J === 'IDR' ? 100 : 1, atas = function (h, kel) { return Math.ceil(h / kel - 1e-9) * kel; }, orang = p.bayar + p.gratis;
+  const isi = p.komponen.filter(function (k) { return k.harga > 0; });
+  if (!isi.length) return null;
+  if (!kurs && isi.some(function (k) { return k.mata !== J; })) return null;
+  const pos = function (n) {
+    let modal = 0, cadangan = 0, tl = 0;
+    const baris = isi.map(function (k) {
+      const asli = Math.round(k.harga * 100) * jumlahLA_(k, n, p.gratis), jual = Mesin.konversi(asli, k.mata, J, kurs);
+      const b = k.mata === J ? 0 : J === 'IDR' || k.mata === 'IDR' ? bufer.idr : bufer.usd, cad = Math.round(jual * b / 100 / sat) * sat;
+      const porsi = k.tl === 'BAYAR' && p.gratis ? atas((jual + cad) / (n + p.gratis), sat) : 0;
+      modal += jual; cadangan += cad; tl += porsi * p.gratis;
+      return { id: k.id, jumlah: jumlahLA_(k, n, p.gratis), asli_h: asli, jual_h: jual, cadangan_h: cad, tl_h: porsi };
+    });
+    return { modal: modal, cadangan: cadangan, tl: tl, baris: baris };
+  };
+  const x = pos(p.bayar), beban = x.modal + x.cadangan - x.tl, u = p.untung, kel = Math.max(sat, Math.round(p.kelipatan * 100));
+  const harga = u.cara === 'JUAL' ? Math.round(u.nilai * 100) : atas((u.cara === 'PERSEN' ? beban * (1 + u.nilai / 100) : beban + Math.round(u.nilai * 100) * p.bayar) / p.bayar, kel);
+  const total = harga * p.bayar + x.tl, S = Mesin.sar;
+  // Titik impas: jumlah jamaah terendah yang masih menutup modal bila harga per orang tidak diubah dan TL tetap.
+  let impas = null;
+  for (let n = p.bayar; n >= 1; n--) { const y = pos(n); if (harga * n + x.tl - y.modal < 0) break; impas = n; }
+  return { harga: S(harga), total: S(total), ditagih: S(jasaSaja ? total - x.modal : total), modal: S(x.modal), cadangan: S(x.cadangan), dibayar_tl: S(x.tl), tl_per_orang: p.gratis ? S(x.tl / p.gratis) : 0, modal_per_jamaah: S(atas(beban / p.bayar, sat)), untung: S(total - x.modal), untung_aman: S(total - x.modal - x.cadangan), persen: total ? Math.round((total - x.modal) / total * 10000) / 100 : 0, impas: impas, orang: orang, baris: x.baris };
+}
+function kursLA_(p) { const asing = p.komponen.some(function (k) { return k.harga > 0 && k.mata !== p.mata_jual; }), k = asing ? kursWajib_() : kursKini_(); return k && (asing || !k.basi) ? { IDR: k.IDR, USD: k.USD, tanggal: k.tanggal, id: k.id } : null; }
+function buferLA_() { const a = pengaturan_(); return { idr: a.bufer_idr, usd: a.bufer_usd }; }
+
+function laUntuk_(id, u) { const x = ambil_('LA', id, 'Paket LA'); if (u.peran !== 'Owner' && x.pembuat !== u.id) throw Mesin.Salah('Paket LA tidak ditemukan'); return x; }
+function simpanLA_(d, u) {
+  const isi = rapikanLA_(d.isi); ambil_('Travel', isi.travel_id, 'Travel');
+  let x;
+  if (d.rev) {
+    x = laUntuk_(d.id, u); cekRev_(x, d.rev);
+    if (LA_TERBUKA.indexOf(x.status) < 0) throw Mesin.Salah('Paket sudah menjadi pesanan dan tidak bisa diubah');
+    if (x.status !== 'DRAF') x.revisi = (x.revisi || 0) + 1; // penawaran yang sudah beredar dinyatakan berubah
+  } else {
+    x = sudahAda_('LA', d.id, u); if (x) return { id: x.id };
+    x = { id: d.id, nomor: nomor_('LA', 'LA'), revisi: 0, permintaan_id: '', biaya_batal: 0 };
+    if (d.permintaan_id) { if (permintaanUntuk_(d.permintaan_id, u).status !== 'TERBUKA') throw Mesin.Salah('Permintaan sudah ditutup'); x.permintaan_id = d.permintaan_id; }
+  }
+  if (x.permintaan_id && ambil_('Permintaan', x.permintaan_id).travel_id !== isi.travel_id) throw Mesin.Salah('Travel paket harus sama dengan travel di permintaan');
+  if (isi.batas_lunas && isi.batas_lunas > isi.kembali) throw Mesin.Salah('Batas pelunasan tidak boleh setelah jamaah pulang');
+  if (isi.batas_dp && isi.batas_lunas && isi.batas_dp > isi.batas_lunas) throw Mesin.Salah('Batas uang muka harus sebelum batas pelunasan');
+  const kurs = kursLA_(isi); Object.assign(x, { isi: isi, status: 'DRAF', kurs: kurs, bufer: buferLA_(), alasan: '' }); x.hasil = hitungLA_(isi, kurs, x.bufer);
+  simpan_('LA', x, u, 'SIMPAN PAKET LA'); return { id: x.id };
+}
+/** Syarat keras sebelum penawaran boleh keluar. */
+function cekLA_(x) {
+  const p = x.isi, tr = ambil_('Travel', p.travel_id, 'Travel');
+  if (tr.status === 'DITAHAN') throw Mesin.Salah('Travel ' + tr.nama + ' ditahan: ' + tr.alasan);
+  if (!p.komponen.length) throw Mesin.Salah('Belum ada komponen');
+  const k = p.komponen.filter(function (y) { return !(y.harga > 0); })[0]; if (k) throw Mesin.Salah('Harga ' + k.nama + ' belum diisi');
+  if (p.berangkat <= hariIni_()) throw Mesin.Salah('Tanggal berangkat sudah lewat atau hari ini');
+  if (!p.berlaku_sampai || lewat_(p.berlaku_sampai)) throw Mesin.Salah('Isi batas berlaku penawaran yang belum lewat');
+  p.komponen.forEach(function (y) { if (y.berlaku && p.berlaku_sampai.slice(0, 10) > y.berlaku) throw Mesin.Salah('Penawaran tidak boleh berlaku lebih lama daripada harga ' + y.nama + ' (' + y.berlaku + ')'); });
+  if (!p.syarat) throw Mesin.Salah('Isi syarat pembayaran dan pembatalan');
+  if (!p.batas_lunas) throw Mesin.Salah('Isi batas pelunasan travel');
+  if (!x.hasil) throw Mesin.Salah('Harga belum bisa dihitung');
+  if (p.peran === 'PERANTARA' && !(x.hasil.ditagih > 0)) throw Mesin.Salah('Jasa harus lebih dari 0');
+  if (p.dp > x.hasil.ditagih) throw Mesin.Salah('Uang muka melebihi tagihan kita ke travel');
+  return tr;
+}
+function raguLA_(x) {
+  const r = [], p = x.isi, h = x.hasil, J = p.mata_jual, U = function (n) { return n.toLocaleString('id-ID') + ' ' + J; }, lihat = {};
+  if (h.untung < 0) r.push('RUGI ' + U(-h.untung)); else if (h.untung_aman < 0) r.push('Untung hanya ada bila kurs tidak bergerak. Bila cadangan kurs terpakai, rugi ' + U(-h.untung_aman));
+  if (h.persen > 40) r.push('Untung ' + h.persen + '% dari harga jual. Periksa jumlah nol dan mata uang');
+  if (p.bayar < p.min_pax) r.push('Jamaah yang membayar ' + p.bayar + ', di bawah minimal ' + p.min_pax);
+  if (p.gratis > p.bayar / 10) r.push(p.gratis + ' TL gratis untuk ' + p.bayar + ' jamaah: lebih dari 1 banding 10');
+  p.komponen.forEach(function (k) {
+    const s = k.mata === 'SAR' ? k.harga : x.kurs ? Mesin.konversi(Math.round(k.harga * 100), k.mata, 'SAR', x.kurs) / 100 : null, g = [k.jenis, normNama_(k.nama), k.satuan].join('|');
+    if (lihat[g]) r.push('Komponen ganda: ' + k.nama); lihat[g] = 1;
+    if (s !== null && ((k.satuan === 'KAMAR_MALAM' && (s < 60 || s > 8000)) || (k.satuan === 'ORANG' && (s < 3 || s > 15000)) || (k.jenis === 'Tiket' && k.satuan === 'ORANG' && s < 800))) r.push(k.nama + ' setara ' + Math.round(s * 100) / 100 + ' SAR ' + (k.satuan === 'ORANG' ? 'per orang' : 'per kamar per malam') + '. Periksa jumlah nol dan mata uangnya');
+    if (p.peran === 'PENJUAL' && k.batas_bayar && p.batas_lunas > k.batas_bayar) r.push(k.nama + ' harus dibayar ' + k.batas_bayar + ', travel baru melunasi ' + p.batas_lunas + '. Pastikan uang mukanya cukup, atau Anda menalangi');
+    if (k.satuan === 'KAMAR_MALAM' && k.malam > p.hari) r.push(k.nama + ': ' + k.malam + ' malam melebihi ' + p.hari + ' hari program');
+  });
+  const kota = {}; p.komponen.forEach(function (k) { if (k.jenis === 'Hotel' && k.satuan === 'KAMAR_MALAM') kota[k.nama] = k; });
+  const malam = Object.keys(kota).reduce(function (a, k) { return a + kota[k].malam; }, 0); if (malam && malam >= p.hari) r.push('Jumlah malam hotel ' + malam + ' untuk program ' + p.hari + ' hari. Periksa lagi');
+  semua_('LA').forEach(function (y) { if (y.id !== x.id && ['MENUNGGU OWNER', 'DISETUJUI', 'TERKIRIM', 'BERJALAN'].indexOf(y.status) >= 0 && y.isi.travel_id === p.travel_id && Math.abs(Mesin.selisihHari(y.isi.berangkat, p.berangkat)) <= 3 && Math.abs(y.isi.bayar - p.bayar) <= Math.max(2, p.bayar * 0.15)) r.push('Mirip ' + y.nomor + ' untuk travel yang sama'); });
+  return r;
+}
+function langkahLA_(d, u) {
+  const x = laUntuk_(d.id, u); cekRev_(x, d.rev);
+  const p = x.isi, owner = u.peran === 'Owner', dari = function (s) { if (s.indexOf(x.status) < 0) throw Mesin.Salah('Paket berstatus ' + x.status + ', langkah ini tidak berlaku'); }, khusus = function () { if (!owner) throw Mesin.Salah('Khusus Pemilik'); };
+  let ket = '';
+  if (d.langkah === 'AJUKAN') {
+    dari(['DRAF']); cekJeda_();
+    x.kurs = kursLA_(p); x.bufer = buferLA_(); x.hasil = hitungLA_(p, x.kurs, x.bufer); // kurs dikunci di sini
+    cekLA_(x); ragu_(d, u, 'LA:' + x.id, raguLA_(x));
+    x.belum_pasti = p.komponen.filter(function (k) { return !k.pasti; }).map(function (k) { return k.nama; }); x.status = 'MENUNGGU OWNER';
+  } else if (d.langkah === 'SETUJUI') {
+    khusus(); dari(['MENUNGGU OWNER']); cekJeda_(); cekLA_(x);
+    if (x.belum_pasti.length || x.hasil.untung_aman < 0) x.alasan_setuju = ket = Mesin.teks(d.alasan, x.belum_pasti.length ? 'Alasan menyetujui harga yang belum pasti' : 'Alasan menyetujui untung yang tidak aman', 300, true);
+    x.status = 'DISETUJUI'; x.penyetuju = u.id;
+  } else if (d.langkah === 'KIRIM') { dari(['DISETUJUI']); cekJeda_(); cekLA_(x); x.status = 'TERKIRIM'; }
+  else if (d.langkah === 'TOLAK') { dari(['MENUNGGU OWNER', 'DISETUJUI', 'TERKIRIM']); x.alasan = ket = Mesin.teks(d.alasan, 'Alasan', 300, true); x.status = 'DITOLAK'; }
+  else if (d.langkah === 'TERIMA') {
+    if (!owner && !pengaturan_().staf_terima) throw Mesin.Salah('Pilihan akhir travel dicatat oleh Pemilik');
+    dari(['TERKIRIM']); cekJeda_(); cekLA_(x);
+    if (x.belum_pasti.length) throw Mesin.Salah('Harga ' + x.belum_pasti[0] + ' belum pasti. Setelah diterima, harga mengikat Anda. Ubah paket, isi harga pasti dan buktinya, lalu ajukan lagi.');
+    x.bukti_terima = bukti_(d.bukti, true); x.status = 'BERJALAN';
+    if (p.permintaan_id === undefined && x.permintaan_id) {
+      const r = ambil_('Permintaan', x.permintaan_id, 'Permintaan'); if (r.status !== 'TERBUKA') throw Mesin.Salah('Permintaan ' + r.nomor + ' sudah ditutup');
+      batalkanPenawaran_(r.id, '', 'Travel memilih ' + x.nomor, u); r.status = 'JADI'; simpan_('Permintaan', r, u, 'PERMINTAAN JADI', x.nomor);
+    }
+  } else if (d.langkah === 'LUNAS') {
+    khusus(); dari(['BERJALAN', 'BATAL']); const k = p.komponen.filter(function (y) { return y.id === d.komponen_id; })[0]; if (!k) throw Mesin.Salah('Komponen tidak ditemukan');
+    ket = k.nama + ': ' + Mesin.teks(d.alasan, 'Penjelasan', 300, true); x.lunas = x.lunas || {}; x.lunas[k.id] = d.alasan;
+  } else if (d.langkah === 'SELESAI') {
+    khusus(); dari(['BERJALAN']); const t = danaLA_(x, kasLA_(x.id));
+    if (p.kembali > hariIni_()) throw Mesin.Salah('Jamaah belum pulang (' + p.kembali + ')');
+    if (t.piutang_h) throw Mesin.Salah(t.piutang_h > 0 ? 'Travel belum melunasi' : 'Ada kelebihan bayar travel yang belum dikembalikan');
+    const k = p.komponen.filter(function (y) { return t.sisa_h[y.id] > 0; })[0]; if (k) throw Mesin.Salah(k.nama + ' belum lunas ke pemasok. Bila tagihannya lebih murah, tandai lunas dengan penjelasan.');
+    x.status = 'SELESAI';
+  } else if (d.langkah === 'BATAL') {
+    khusus(); dari(['BERJALAN']); x.kategori_batal = pilih_(d.kategori, ALASAN_GAGAL, 'alasan'); x.alasan_batal = ket = Mesin.teks(d.alasan, 'Penjelasan', 300, true);
+    const b = Mesin.uangM(d.biaya_batal || 0, 'Uang yang tetap ditagih', p.mata_jual, true); if (b > Math.round(x.hasil.ditagih * 100)) throw Mesin.Salah('Tidak boleh melebihi total tagihan');
+    if (b && ket.length < 15) throw Mesin.Salah('Tulis dasar kontrak untuk uang yang tetap ditagih');
+    x.biaya_batal = Mesin.sar(b); x.status = 'BATAL';
+  } else throw Mesin.Salah('Langkah tidak dikenal');
+  simpan_('LA', x, u, 'PAKET LA ' + (d.langkah === 'LUNAS' ? 'KOMPONEN LUNAS' : x.status), ket);
+}
+
+/* ---------- KAS PAKET LA ---------- */
+function kasLA_(id) { return semua_('KasLA').filter(function (k) { return k.pesanan_id === id; }); }
+/** diterima = nilai menurut kontrak; masuk/keluar = nilai nyata menurut kurs hari transaksi. Semua dalam mata uang jual. */
+function danaLA_(x, kas) {
+  const p = x.isi, dibayar = {}, per = { SAR: 0, IDR: 0, USD: 0 }, sisa = {}; let diterima = 0, masuk = 0, keluar = 0, sisaJual = 0;
+  kas.forEach(function (k) {
+    const t = k.membalik ? -1 : 1, h = Math.round(k.jumlah * 100) * t, n = Math.round(k.nilai_nyata * 100) * t, arah = k.jenis === 'TRAVEL_BAYAR' || k.jenis === 'REFUND_KOMPONEN' ? 1 : -1;
+    // Pembayaran langsung travel ke pemasok hanya bukti; tidak pernah menyentuh kas kita.
+    if (k.jenis === 'LANGSUNG_KOMPONEN' || k.jenis === 'LANGSUNG_REFUND') { dibayar[k.pemasok_id] = (dibayar[k.pemasok_id] || 0) + (k.jenis === 'LANGSUNG_KOMPONEN' ? h : -h); return; }
+    per[k.mata] += arah * h; if (arah > 0) masuk += n; else keluar += n;
+    if (k.jenis === 'TRAVEL_BAYAR' || k.jenis === 'TRAVEL_REFUND') diterima += arah * Math.round(k.nilai_tagih * 100) * t;
+    if (k.pemasok_id) dibayar[k.pemasok_id] = (dibayar[k.pemasok_id] || 0) - arah * h;
+  });
+  p.komponen.forEach(function (k) {
+    const b = x.hasil && x.hasil.baris.filter(function (y) { return y.id === k.id; })[0], w = b ? b.asli_h : 0;
+    sisa[k.id] = (x.lunas && x.lunas[k.id]) || x.status === 'BATAL' ? 0 : Math.max(0, w - (dibayar[k.id] || 0));
+    if (sisa[k.id]) sisaJual += Mesin.konversi(sisa[k.id], k.mata, p.mata_jual, x.kurs);
+  });
+  const total = x.hasil ? Math.round(x.hasil.ditagih * 100) : 0, tanggung = p.peran === 'PERANTARA' ? 0 : sisaJual, tagihan = x.status === 'BATAL' ? Math.round((x.biaya_batal || 0) * 100) : total, piutang = tagihan - diterima;
+  return { diterima_h: diterima, tagihan_h: tagihan, piutang_h: piutang, dibayar_h: dibayar, sisa_h: sisa, sisa_jual_h: sisaJual, saldo_h: masuk - keluar, kas_per: per, hasil_h: masuk - keluar + piutang - tanggung };
+}
+function catatKasLA_(d, u) {
+  if (sudahAda_('KasLA', d.id, u)) return;
+  const x = ambil_('LA', d.pesanan_id, 'Paket LA'); cekRev_(x, d.pesanan_rev);
+  if (['BERJALAN', 'BATAL', 'SELESAI'].indexOf(x.status) < 0) throw Mesin.Salah('Uang baru bisa dicatat setelah travel menerima penawaran');
+  const p = x.isi, J = p.mata_jual, jenis = pilih_(d.jenis, KAS_LA[p.peran], 'jenis transaksi yang sesuai peran ' + p.peran.toLowerCase()), mt = Mesin.mata(d.mata), jml = Mesin.uangM(d.jumlah, 'Jumlah', mt), kas = kasLA_(x.id), t = danaLA_(x, kas), catatan = Mesin.teks(d.catatan, 'Catatan', 300), bukti = bukti_(d.bukti, true), r = [];
+  const U = function (h, m) { return Mesin.sar(h).toLocaleString('id-ID') + ' ' + m; };
+  if (Mesin.tgl(d.tanggal, 'Tanggal transaksi') > Mesin.tgl(hariIni_())) throw Mesin.Salah('Tanggal transaksi belum terjadi');
+  cekBuktiBaru_(bukti);
+  const langsung = jenis.indexOf('LANGSUNG_') === 0, nyata = langsung ? 0 : Mesin.konversi(jml, mt, J, mt === J ? null : kursTanggal_(d.tanggal)); let tagih = 0, kid = '';
+  if (jenis === 'TRAVEL_BAYAR' || jenis === 'TRAVEL_REFUND') {
+    tagih = Mesin.konversi(jml, mt, J, mt === J ? null : x.kurs || kursWajib_());
+    if (jenis === 'TRAVEL_BAYAR' && tagih > t.piutang_h && catatan.length < 10) throw Mesin.Salah('Melebihi sisa tagihan ' + U(Math.max(0, t.piutang_h), J) + '. ' + (p.peran === 'PERANTARA' ? 'Sebagai perantara kita hanya menerima jasa, uang pemasok tidak boleh masuk ke kita. ' : '') + 'Periksa lagi, atau jelaskan di catatan.');
+    if (jenis === 'TRAVEL_REFUND' && tagih > t.diterima_h) throw Mesin.Salah('Melebihi uang yang diterima dari travel (' + U(t.diterima_h, J) + ')');
+    if (mt !== J) r.push('Dibayar dalam ' + mt + ', tagihan dalam ' + J + '. Dihitung sebagai ' + U(tagih, J) + ' memakai kurs penawaran');
+  } else if (jenis !== 'BIAYA') {
+    const kembali = jenis === 'REFUND_KOMPONEN' || jenis === 'LANGSUNG_REFUND';
+    const k = p.komponen.filter(function (y) { return y.id === d.komponen_id; })[0]; if (!k) throw Mesin.Salah('Pilih komponen'); kid = k.id;
+    if (k.mata !== mt) throw Mesin.Salah(k.nama + ' ditagih dalam ' + k.mata + ', bukan ' + mt);
+    if (kembali && jml > (t.dibayar_h[kid] || 0)) throw Mesin.Salah('Melebihi yang sudah dibayar (' + U(t.dibayar_h[kid] || 0, mt) + ')');
+    if (!kembali && jml > t.sisa_h[kid] && catatan.length < 10) throw Mesin.Salah('Melebihi sisa ' + k.nama + ' (' + U(t.sisa_h[kid], mt) + '). Periksa lagi, atau jelaskan di catatan mengapa lebih mahal.');
+  }
+  if (!langsung && p.peran === 'PENJUAL' && jenis !== 'TRAVEL_BAYAR' && jenis !== 'REFUND_KOMPONEN' && t.saldo_h - nyata < 0) r.push('Uang travel untuk paket ini tidak cukup. Anda menalangi ' + U(nyata - t.saldo_h, J));
+  const y = { id: d.id, pesanan_id: x.id, nomor: x.nomor, tanggal: d.tanggal, jenis: jenis, jumlah: Mesin.sar(jml), mata: mt, nilai_tagih: Mesin.sar(tagih), nilai_nyata: Mesin.sar(nyata), pemasok_id: kid, bukti: bukti, catatan: catatan }, balik = {};
+  kas.forEach(function (k) { if (k.membalik) balik[k.membalik] = 1; });
+  if (kas.some(function (k) { return !k.membalik && !balik[k.id] && kembarKas_(y, k); })) r.push('Jumlah yang sama persis sudah dicatat dalam 7 hari ini. Pastikan ini transfer kedua, bukan catatan ganda');
+  if (mt === 'IDR' && y.jumlah < 10000) r.push('Hanya ' + y.jumlah + ' rupiah. Mungkin seharusnya SAR atau dolar');
+  ragu_(d, u, 'KasLA:' + y.id, r);
+  simpan_('KasLA', y, u, 'UANG LA ' + jenis); simpan_('LA', x, u, 'CATAT UANG LA', jenis + ' ' + y.jumlah + ' ' + mt);
+}
+function balikKasLA_(d, u) {
+  if (sudahAda_('KasLA', d.id, u)) return;
+  const a = ambil_('KasLA', d.kas_id, 'Transaksi'), x = ambil_('LA', a.pesanan_id, 'Paket LA'); cekRev_(x, d.pesanan_rev);
+  if (a.membalik) throw Mesin.Salah('Entri pembalik tidak bisa dibalik. Catat transaksi baru.');
+  if (kasLA_(x.id).some(function (k) { return k.membalik === a.id; })) throw Mesin.Salah('Transaksi ini sudah dibalik');
+  if (x.status === 'SELESAI') throw Mesin.Salah('Paket sudah selesai');
+  const b = Object.assign(bersih_(a), { id: d.id, tanggal: hariIni_(), bukti: '', catatan: Mesin.teks(d.alasan, 'Alasan koreksi', 300, true), membalik: a.id }); ['rev', 'dibuat', 'pembuat', 'diubah'].forEach(function (k) { delete b[k]; });
+  simpan_('KasLA', b, u, 'BALIK UANG LA ' + a.jenis); simpan_('LA', x, u, 'KOREKSI UANG LA', a.jenis + ' ' + a.jumlah);
+}
+
+/* ---------- LAYAR, PENGINGAT, PEMERIKSA ---------- */
+function muatLA_(u) {
+  const owner = u.peran === 'Owner', kas = semua_('KasLA').map(bersih_), S = Mesin.sar, la = semua_('LA').filter(function (x) { return owner || x.pembuat === u.id; }).map(bersih_);
+  la.forEach(function (x) {
+    x.kini = ['MENUNGGU OWNER', 'DISETUJUI', 'TERKIRIM'].indexOf(x.status) >= 0 && lewat_(x.isi.berlaku_sampai) ? 'KEDALUWARSA' : x.status;
+    if (['BERJALAN', 'SELESAI', 'BATAL'].indexOf(x.status) < 0) {
+      // Perbandingan dua peran dengan isi yang sama, supaya pemilik memilih berdasarkan angka.
+      if (x.hasil) { x.banding = {}; PERAN_LA.forEach(function (r) { const h = hitungLA_(Object.assign({}, x.isi, { peran: r }), x.kurs, x.bufer); delete h.baris; x.banding[r] = h; }); }
+      return;
+    }
+    const t = danaLA_(x, kas.filter(function (k) { return k.pesanan_id === x.id; })), m = function (o) { const r = {}; Object.keys(o).forEach(function (k) { r[k] = S(o[k]); }); return r; };
+    x.dana = { diterima: S(t.diterima_h), tagihan: S(t.tagihan_h), piutang: S(t.piutang_h) };
+    if (owner) Object.assign(x.dana, { sisa: m(t.sisa_h), dibayar: m(t.dibayar_h), sisa_jual: S(t.sisa_jual_h), saldo: S(t.saldo_h), kas_per: m(t.kas_per), hasil: S(t.hasil_h) });
+  });
+  return { la: la, kasla: owner ? kas : [] };
+}
+function perhatianLA_(u, la, tambah) {
+  const owner = u.peran === 'Owner', hari = hariIni_(), U = function (n, m) { return n.toLocaleString('id-ID') + ' ' + m; };
+  la.forEach(function (x) {
+    const p = x.isi, J = p.mata_jual, T = function (t, s) { tambah(t, x.nomor + s, 'la', x.id); };
+    if (x.kini === 'MENUNGGU OWNER' && owner) T(2, ': setujui atau tolak paket LA');
+    if (x.kini === 'TERKIRIM' && wib_(p.berlaku_sampai, 'Batas') - Date.now() < 48 * 3600000) T(2, ': penawaran segera berakhir, tanyakan jawaban travel');
+    if (!x.dana) return;
+    if (x.status !== 'BERJALAN') { if (x.dana.piutang > 0) T(2, ': travel masih berutang ' + U(x.dana.piutang, J)); if (x.dana.piutang < 0) T(1, ': ' + U(-x.dana.piutang, J) + ' harus dikembalikan ke travel'); return; }
+    if (p.batas_dp && p.batas_dp < hari && x.dana.diterima < p.dp) T(1, ': uang muka lewat batas ' + p.batas_dp + ', baru diterima ' + U(x.dana.diterima, J));
+    if (x.dana.piutang > 0 && Mesin.selisihHari(hari, p.batas_lunas) <= 7) T(p.batas_lunas < hari ? 1 : 2, ': pelunasan ' + U(x.dana.piutang, J) + ', batas ' + p.batas_lunas);
+    if (owner) { p.komponen.forEach(function (k) { const s = x.dana.sisa[k.id]; if (s > 0 && k.batas_bayar && Mesin.selisihHari(hari, k.batas_bayar) <= 7) T(k.batas_bayar < hari ? 1 : 2, (p.peran === 'PERANTARA' ? ': travel harus membayar ' : ': bayar ') + k.nama + ' ' + U(s, k.mata) + ', batas ' + k.batas_bayar); }); if (p.peran === 'PENJUAL' && x.dana.saldo < 0) T(1, ': Anda sedang menalangi ' + U(-x.dana.saldo, J)); if (x.dana.hasil < 0) T(1, ': perkiraan akhir rugi ' + U(-x.dana.hasil, J)); }
+    if (p.kembali < hari) T(3, ': jamaah sudah pulang, selesaikan paket');
+  });
+}
+function pindaiLA_(tambah) { semua_('LA').forEach(function (x) { if (x.hasil && JSON.stringify(hitungLA_(x.isi, x.kurs, x.bufer)) !== JSON.stringify(x.hasil)) tambah('hitungla~' + x.id, 1, x.nomor + ': harga tersimpan tidak sama dengan hitungan ulang', 'la', x.id); }); }
+
 const KATALOG_KOLOM = ['id','halaman','kota','hotel','tipe','kapasitas','awal','akhir','hari','pemandangan','lantai','makan','harga','min_jamaah','lead_days','blokir','asal_tahun','catatan','pemasok'];
 const PROMO = { tingkat: { 25: 3, 100: 8 }, berakhir: '2030-12-31', sumber: 'contoh fiktif' };
 function ujiAcuan_() { return true; }
@@ -1606,7 +1937,7 @@ const KATALOG_AWAL = (function () {
   return out;
 })();
     return { api: api, pasang: menuPasang };
-  })(g.SpreadsheetApp, g.Utilities, g.PropertiesService, g.LockService, g.MailApp, g.Session, g.ScriptApp, g.HtmlService, g.UrlFetchApp);
+  })(g.SpreadsheetApp, g.Utilities, g.PropertiesService, g.LockService, g.MailApp, g.Session, g.ScriptApp, g.HtmlService, g.UrlFetchApp, g.CacheService);
   const p = (a, d, t) => { const r = JSON.parse(S.api(JSON.stringify({ a: a, d: d || {}, t: t }))); if (!r.ok) throw Error(r.e); return r; }, u = () => crypto.randomUUID();
   S.pasang();
   const masuk = e => { delete g.st.prop.JATAH_KODE; const r = p('kode', { email: e }); return p('masuk', { id: r.d.id, kode: kode }).d; };
@@ -1639,7 +1970,7 @@ const idBaru = () => { if (crypto.randomUUID) return crypto.randomUUID(); const 
 const rp = n => n === null || n === undefined ? '-' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 const sar = n => rp(n) + ' SAR';
 /* Uang selalu ditulis bersama mata uangnya. */
-const mu = (n, m) => m === 'IDR' ? 'Rp ' + rp(n) : m === 'USD' ? 'USD ' + rp(n) : sar(n);
+const mu = (n, m) => m === 'IDR' ? 'Rp\u00a0' + rp(n) : m === 'USD' ? 'USD\u00a0' + rp(n) : sar(n);
 const MATA = [['SAR', 'Riyal (SAR)'], ['IDR', 'Rupiah (IDR)'], ['USD', 'Dolar (USD)']];
 /* Sama dengan Mesin.konversi di server; kesamaannya diuji. */
 function tukar(n, a, b, k) { if (a === b) return n; const f = m => m === 'SAR' ? 1 : m === 'USD' ? k.USD : 1 / k.IDR, x = n * f(a) / f(b), d = b === 'IDR' ? 1 : 100; return Math.round(x * d * (1 + 1e-15)) / d; }
@@ -1670,7 +2001,7 @@ function kirim(a, d) {
 }
 /* Tombol terkunci selama bekerja dan kesalahan muncul di dekat tombol. */
 function tombol(teks, f, kelas) {
-  return h('button', { type: 'button', class: kelas || '', onclick: async ev => { const b = ev.currentTarget, w = b.closest('dialog,.kartu,main'); w.querySelector(':scope .galat')?.remove(); b.disabled = true; try { await f(); } catch (e) { if (b.isConnected) { const g = h('div', { class: 'pesan m galat', role: 'alert', style: 'margin-top:12px' }, e.message); (b.closest('.baris') || b).after(g); g.scrollIntoView({ block: 'nearest' }); } } finally { b.disabled = false; } } }, teks);
+  return h('button', { type: 'button', class: kelas || '', onclick: async ev => { const b = ev.currentTarget, w = b.closest('dialog,.kartu,main'); w.querySelector(':scope .galat')?.remove(); b.disabled = true; const nama = b.textContent, tunda = setTimeout(() => { b.textContent = 'Sebentar...'; }, 400); try { await f(); } catch (e) { if (b.isConnected) { const g = h('div', { class: 'pesan m galat', role: 'alert', style: 'margin-top:12px' }, e.message); (b.closest('.baris') || b).after(g); g.scrollIntoView({ block: 'nearest' }); } } finally { clearTimeout(tunda); b.textContent = nama; b.disabled = false; } } }, teks);
 }
 /* Isian yang langsung menulis ke objek o[k]. t: teks | angka | tanggal | waktu | panjang | [pilihan] */
 function isian(o, k, nama, t, x) {
@@ -1701,13 +2032,14 @@ function layarMasuk(info) {
 function mulai(r) { simpanToken(r.token); M = r.muat; ED = null; opsi = null; hal = 'beranda'; gambar(); }
 
 /* ===== KERANGKA ===== */
-const MENU = [['beranda', 'Beranda'], ['permintaan', 'Permintaan'], ['paket', 'Paket'], ['tarif', 'Cari tarif'], ['penawaran', 'Penawaran'], ['pesanan', 'Pesanan'], ['mitra', 'Travel & pemasok'], ['kurs', 'Kurs'], ['periksa', 'Pemeriksa'], ['laporan', 'Laporan'], ['atur', 'Pengaturan']];
-function ke(x, id) { const go = () => { ED = null; hal = x; dipilih = id || null; if (x === 'paket' && id) ED = bukaPaket(cari('paket', id)); gambar(); scrollTo(0, 0); }; if (ED && ED.kotor) tanya('Perubahan belum disimpan', 'Bila pindah sekarang, perubahan pada paket ini hilang.', { ya: 'Buang perubahan', bahaya: 1, f: async () => { ED = null; hal = x; dipilih = id || null; if (x === 'paket' && id) ED = bukaPaket(cari('paket', id)); } }); else go(); }
+const MENU = [['beranda', 'Beranda'], ['permintaan', 'Permintaan'], ['paket', 'Paket hotel'], ['la', 'Paket LA'], ['tarif', 'Cari tarif'], ['penawaran', 'Penawaran'], ['pesanan', 'Pesanan'], ['mitra', 'Travel & pemasok'], ['kurs', 'Kurs'], ['periksa', 'Pemeriksa'], ['laporan', 'Laporan'], ['atur', 'Pengaturan']];
+function ke(x, id) { const go = () => { ED = null; hal = x; dipilih = id || null; if (x === 'paket' && id) ED = bukaPaket(cari('paket', id)); if (x !== 'la' || id !== (EL && EL.id)) EL = null; gambar(); scrollTo(0, 0); }; if ((ED && ED.kotor) || (EL && EL.kotor)) tanya('Perubahan belum disimpan', 'Bila pindah sekarang, perubahan pada paket ini hilang.', { ya: 'Buang perubahan', bahaya: 1, f: async () => { ED = null; EL = null; hal = x; dipilih = id || null; if (x === 'paket' && id) ED = bukaPaket(cari('paket', id)); if (x !== 'la' || id !== (EL && EL.id)) EL = null; } }); else go(); }
 function gambar() {
-  if (!M) return; $('atas').hidden = false; $('usaha').textContent = M.atur.usaha; $('siapa').textContent = M.aku.nama + ' (' + (owner() ? 'Pemilik' : 'Staf') + ')'; if (!window.PB_LATIHAN) { const j = M.atur.jeda, u = M.atur.mode !== 'NYATA'; $('latihan').hidden = !j && !u; $('latihan').textContent = j ? 'USAHA DIJEDA PEMILIK: ' + j : 'UJI COBA: semua yang dicatat di sini bukan transaksi sungguhan.'; }
+  if (!M) return; const y = scrollY, kunciHal = hal + '|' + dipilih + '|' + (ED ? ED.id : ''), diam = gambar.hal === kunciHal; gambar.hal = kunciHal; $('atas').hidden = false; $('usaha').textContent = M.atur.usaha; $('siapa').textContent = M.aku.nama + ' (' + (owner() ? 'Pemilik' : 'Staf') + ')'; if (!window.PB_LATIHAN) { const j = M.atur.jeda, u = M.atur.mode !== 'NYATA'; $('latihan').hidden = !j && !u; $('latihan').textContent = j ? 'USAHA DIJEDA PEMILIK: ' + j : 'UJI COBA: semua yang dicatat di sini bukan transaksi sungguhan.'; }
   $('menu').replaceChildren(...MENU.filter(m => !['atur', 'laporan', 'periksa'].includes(m[0]) || owner()).map(m => h('button', { class: hal === m[0] ? 'on' : '', 'aria-current': hal === m[0] ? 'page' : null, onclick: () => ke(m[0]) }, m[1])));
   const on = $('menu').querySelector('.on'); if (on) $('menu').scrollLeft = on.offsetLeft - $('menu').offsetLeft - 60;
   $('layar').replaceChildren(...[LAYAR[hal]()].flat().filter(Boolean));
+  if (diam) scrollTo(0, y); // tetap di tempat setelah menyimpan
 }
 const judul = (t, s, ...x) => h('div', { class: 'baris antara takcetak', style: 'margin-bottom:16px' }, h('div', {}, h('h1', {}, t), s && h('p', { class: 'redup', style: 'margin:0' }, s)), h('div', { class: 'baris' }, x));
 const LAYAR = {};
@@ -1735,7 +2067,7 @@ LAYAR.permintaan = () => {
   const ps = M.paket.filter(p => p.permintaan_id === x.id), buka = x.status === 'TERBUKA', tr = cari('travel', x.travel_id);
   return [judul(x.nomor, tr.nama + ', ' + rp(x.jamaah) + ' jamaah', h('button', { onclick: () => ke('permintaan') }, 'Semua permintaan')),
     h('section', { class: 'kartu' }, h('div', { class: 'baris antara' }, h('h2', { style: 'margin:0' }, x.saran || x.tahap), cap(x.status)), h('p', { class: x.terlambat ? 'minus' : 'redup', style: 'margin-top:6px' }, buka ? 'Jawab sebelum ' + tg(x.batas_jawab) + ' WIB (' + kapan(x.batas_jawab) + ')' : x.kategori ? x.kategori + ': ' + x.alasan : ''), angka(['Masuk', tg(x.masuk)], ['Malam di hotel', rp(x.malam)], ['Makan', x.makan], x.anggaran > 0 && ['Anggaran', mu(x.anggaran, x.anggaran_mata)], ['Penanggung jawab travel', tr.pic], ['Telepon / email', tr.kontak]), x.catatan && h('p', { style: 'white-space:pre-line' }, x.catatan),
-      h('div', { class: 'baris' }, buka && h('button', { class: ps.length ? '' : 'u', onclick: () => paketBaru(x) }, ps.length ? 'Tambah pilihan paket' : 'Susun paket'), buka && h('button', { onclick: () => formPermintaan(x) }, 'Ubah'), buka && owner() && h('button', { class: 'b', onclick: () => tanyaAlasan('Tutup sebagai tidak jadi?', 'Penawaran yang masih aktif ikut dibatalkan.', 'Tutup permintaan', d => api('tutupPermintaan', { id: x.id, rev: x.rev, ...d })) }, 'Tidak jadi'), x.status === 'TIDAK JADI' && owner() && tombol('Buka lagi', async () => { await api('tutupPermintaan', { id: x.id, rev: x.rev, buka: true }); gambar(); }))),
+      h('div', { class: 'baris' }, buka && h('button', { class: ps.length ? '' : 'u', onclick: () => paketBaru(x) }, ps.length ? 'Tambah pilihan paket' : 'Susun paket'), buka && h('button', { onclick: () => laBaru(x) }, 'Susun paket LA'), buka && h('button', { onclick: () => formPermintaan(x) }, 'Ubah'), buka && owner() && h('button', { class: 'b', onclick: () => tanyaAlasan('Tutup sebagai tidak jadi?', 'Penawaran yang masih aktif ikut dibatalkan.', 'Tutup permintaan', d => api('tutupPermintaan', { id: x.id, rev: x.rev, ...d })) }, 'Tidak jadi'), x.status === 'TIDAK JADI' && owner() && tombol('Buka lagi', async () => { await api('tutupPermintaan', { id: x.id, rev: x.rev, buka: true }); gambar(); }))),
     h('section', { class: 'kartu' }, h('h2', {}, 'Pilihan paket'), ps.length ? tabel(['Paket', 'Hotel', '>Jasa', '>'], ps.map(p => [h('b', {}, p.isi.nama), [...new Set(daftarHotel(p).map(y => y.hotel))].join(', ') || 'Belum dipilih', p.perkiraan.total ? sar(p.perkiraan.total.jasa) : '-', h('button', { onclick: () => ke('paket', p.id) }, 'Buka')])) : kosong('Belum ada paket. Tanggal, jamaah, dan travel akan terisi otomatis.'))];
 };
 function tanyaAlasan(jd, teks, ya, f, tambahan, m) { const d = { kategori: '', alasan: '', biaya_batal: 0 }; jendela(jd, h('p', {}, teks), h('div', { class: 'kisi' }, isian(d, 'kategori', 'Alasan', [['', 'Pilih']].concat(M.alasan.map(a => [a, a]))), tambahan && isian(d, 'biaya_batal', 'Jasa yang tetap ditagih (' + m + ')', 'angka'), isian(d, 'alasan', tambahan ? 'Penjelasan dan dasar kontraknya' : 'Penjelasan', 'panjang')), h('div', { class: 'baris' }, tombol(ya, async () => { await f({ ...d, biaya_batal: d.biaya_batal || 0 }); tutup(); gambar(); }, 'b'), h('button', { type: 'button', onclick: tutup }, 'Tidak jadi'))); }
@@ -1766,7 +2098,7 @@ function paketBaru(m) {
   ED = { id: idBaru(), rev: 0, kotor: false, status: 'DRAF', minta: m ? m.id : '', isi: { nama, travel_id: m ? m.travel_id : '', masuk: m ? m.masuk : '', biaya: 0, catatan: '', kelompok: [{ jamaah: m ? m.jamaah : null, kapasitas: 4, kamar: m ? Math.ceil(m.jamaah / 4) : null, rute: n > 1 ? [{ kota: 'Madinah', keluar: plus(m.masuk, a), hotel: [] }, { kota: 'Makkah', keluar: plus(m.masuk, n), hotel: [] }] : [{ kota: 'Madinah', keluar: '', hotel: [] }, { kota: 'Makkah', keluar: '', hotel: [] }] }] } };
   hal = 'paket'; gambar(); scrollTo(0, 0);
 }
-LAYAR.paket = () => ED ? layarEditor() : [judul('Paket', owner() ? 'Semua paket.' : 'Paket yang Anda susun.', tombol('Paket baru', () => paketBaru(), 'u')),
+LAYAR.paket = () => ED ? layarEditor() : [judul('Paket hotel', owner() ? 'Semua paket.' : 'Paket yang Anda susun.', tombol('Paket baru', () => paketBaru(), 'u')),
   h('section', { class: 'kartu' }, M.paket.length ? tabel(['Paket', 'Tanggal', '>Jamaah', '>Perkiraan hasil', 'Status', '>'], M.paket.slice().reverse().map(p => [h('div', {}, h('b', {}, p.isi.nama), h('div', { class: 'redup kecil' }, cari('travel', p.isi.travel_id).nama)), tg(p.isi.masuk) + ' s.d. ' + tg(p.isi.keluar), rp(p.isi.jamaah), p.perkiraan.total ? h('span', { class: 'pdf' }, sar(p.perkiraan.total.hasil)) : 'Belum bisa dihitung', cap(p.status), h('button', { onclick: () => ke('paket', p.id) }, 'Buka')])) : kosong('Belum ada paket.'))];
 function bedaMinta() { const m = ED.minta && M.permintaan.find(r => r.id === ED.minta); if (!m || !ED.rev || ED.kotor) return null; const i = ED.isi, x = cari('paket', ED.id).isi, b = []; if (x.jamaah !== m.jamaah) b.push('jamaah ' + x.jamaah + ', diminta ' + m.jamaah); if (x.masuk !== m.masuk) b.push('masuk ' + tg(x.masuk) + ', diminta ' + tg(m.masuk)); const n = malam(x.masuk, x.keluar); if (n !== m.malam) b.push(n + ' malam, diminta ' + m.malam); return b.length ? h('div', { class: 'pesan m' }, 'Berbeda dari permintaan travel: ' + b.join('; ') + '. Samakan sebelum membuat penawaran.') : null; }
 function layarEditor() {
@@ -1863,7 +2195,7 @@ LAYAR.penawaran = () => {
       tabel(['Hotel', 'Tanggal', '>Kamar', '>Jumlah'], x.butir.map(b => [h('div', {}, h('b', {}, b.hotel), h('div', { class: 'redup kecil' }, b.kota + ', ' + tipeT(b.tipe) + (b.lantai ? ', ' + b.lantai : '') + ', ' + b.makan)), tg(b.masuk) + ' s.d. ' + tg(b.keluar) + ' (' + b.malam + ' malam)', rp(b.kamar), mu(b.dasar_asli_h / 100, b.mata)])), h('div', { class: 'ka', style: 'margin:12px 0;white-space:normal' }, h('div', {}, 'Kamar, dibayar langsung ke pemasok: ' + sar(x.total.dasar)), h('div', {}, 'Biaya jasa ' + M.atur.usaha + ': ' + jasaT(x)), h('div', { style: 'font-size:18px;margin-top:4px' }, 'Total ', h('b', {}, sar(x.total.jual))), h('div', { class: 'redup' }, 'Rata-rata ' + sar(Math.round(x.total.jual / x.jamaah * 100) / 100) + ' per jamaah'), x.setara && h('div', { class: 'redup kecil' }, setaraT(x))), h('p', {}, h('b', {}, 'Pembayaran. '), x.syarat_bayar), x.butir.map(b => h('p', {}, h('b', {}, 'Pembatalan ' + b.hotel + '. '), b.syarat_batal)), M.atur.syarat && h('p', { style: 'white-space:pre-line' }, M.atur.syarat), h('p', { class: 'redup kecil' }, 'Nama dan rekening pemasok diberikan setelah penawaran disetujui. Kamar baru pasti setelah hotel mengeluarkan nomor konfirmasi. ' + M.atur.usaha + ' tidak menerima uang kamar.')) : h('div', { class: 'pesan' }, s === 'MENUNGGU OWNER' ? 'Lembar untuk travel muncul setelah Pemilik menyetujui.' : 'Penawaran ini tidak berlaku lagi; lembar untuk travel ditutup.')];
 };
 const capUji = () => window.PB_LATIHAN ? 'CONTOH LATIHAN, BUKAN PENAWARAN' : M.atur.mode === 'NYATA' ? '' : 'UJI COBA, BUKAN PENAWARAN';
-const jasaT = x => x.mata_jasa === 'SAR' ? sar(x.total.jasa) : mu(x.jasa_tagih, x.mata_jasa) + ' (setara ' + sar(x.total.jasa) + ')';
+const jasaT = x => x.mata_jasa === 'SAR' ? sar(x.total.jasa) : mu(x.jasa_tagih, x.mata_jasa) + ' (' + sar(x.total.jasa) + (x.mata_jasa === 'IDR' ? ' x kurs penagihan Rp ' + rp(x.kurs_tagih.IDR) : ', kurs penagihan ' + rp(x.kurs_tagih.USD) + ' SAR per dolar') + ')';
 const setaraT = x => 'Kira-kira ' + mu(x.setara.IDR, 'IDR') + ' atau ' + mu(x.setara.USD, 'USD') + ' menurut kurs acuan ' + tg(x.kurs.tanggal) + ' (1 SAR = Rp ' + rp(x.kurs.IDR) + '). Kurs bank saat transfer bisa berbeda.';
 const teksPenawaran = x => (capUji() ? ['*' + capUji() + '*'] : []).concat([M.atur.usaha + ', penawaran ' + x.nomor, x.travel + ', ' + x.jamaah + ' jamaah', ''].concat(x.butir.map(b => '- ' + b.hotel + ' (' + b.kota + '), ' + tipeT(b.tipe) + ', ' + b.makan + '\n  ' + tg(b.masuk) + ' s.d. ' + tg(b.keluar) + ', ' + b.kamar + ' kamar: ' + mu(b.dasar_asli_h / 100, b.mata)), ['', 'Kamar, dibayar langsung ke pemasok: ' + sar(x.total.dasar), 'Biaya jasa ' + M.atur.usaha + ': ' + jasaT(x), 'Total: ' + sar(x.total.jual), 'Rata-rata per jamaah: ' + sar(Math.round(x.total.jual / x.jamaah * 100) / 100), x.setara ? setaraT(x) : null, 'Berlaku sampai ' + tg(x.berlaku_sampai) + ' WIB', 'Pembayaran: ' + x.syarat_bayar].filter(y => y !== null), x.butir.map(b => 'Pembatalan ' + b.hotel + ': ' + b.syarat_batal), M.atur.syarat ? [M.atur.syarat] : [], ['Nama dan rekening pemasok diberikan setelah penawaran disetujui. Kamar baru pasti setelah hotel mengeluarkan nomor konfirmasi.'])).join('\n');
 
@@ -1913,6 +2245,84 @@ LAYAR.periksa = () => {
     h('section', { class: 'kartu' }, h('h2', {}, 'Yang diperiksa'), h('p', { class: 'redup', style: 'margin:0' }, 'Travel dan pemasok ganda, kontak atau rekening yang sama, permintaan ganda, bukti dan transaksi ganda, total yang tidak cocok, selisih bank, kurs yang mencurigakan, harga katalog yang ganjil, dan catatan yang diubah di luar aplikasi.'))];
 };
 
+/* ===== PAKET LA ===== */
+let EL = null;
+const PERAN = [['PENJUAL', 'Penjual: semua uang masuk ke kita'], ['PERANTARA', 'Perantara: travel bayar pemasok, kita terima jasa']], NPERAN = { PENJUAL: 'Penjual', PERANTARA: 'Perantara' };
+const SATUAN = [['ORANG', 'per orang'], ['ROMBONGAN', 'per rombongan'], ['KAMAR_MALAM', 'per kamar per malam']], TLS = [['DITANGGUNG', 'Gratis, dibebankan ke jamaah'], ['BAYAR', 'TL membayar sendiri'], ['PEMASOK', 'Gratis dari pemasok']];
+const UNTUNG = [['NOMINAL', 'Nominal per jamaah'], ['PERSEN', 'Persentase dari modal'], ['JUAL', 'Harga jual saya tentukan']];
+const NAMA_KASLA = { TRAVEL_BAYAR: 'Travel membayar kita', TRAVEL_REFUND: 'Kita mengembalikan ke travel', BAYAR_KOMPONEN: 'Kita membayar pemasok', REFUND_KOMPONEN: 'Pemasok mengembalikan ke kita', LANGSUNG_KOMPONEN: 'Travel membayar pemasok langsung', LANGSUNG_REFUND: 'Pemasok mengembalikan ke travel', BIAYA: 'Biaya lain' };
+const kompBaru = (jenis, nama, x) => ({ id: idBaru(), jenis, nama, harga: null, mata: 'IDR', satuan: 'ORANG', tl: 'DITANGGUNG', pemasok: '', pasti: false, bukti: '', berlaku: '', batas_bayar: '', kamar: null, malam: null, ...x });
+const STANDAR = () => [kompBaru('Tiket', 'Tiket pesawat PP'), kompBaru('Hotel', 'Hotel Makkah', { mata: 'SAR', satuan: 'KAMAR_MALAM' }), kompBaru('Hotel', 'Hotel Madinah', { mata: 'SAR', satuan: 'KAMAR_MALAM' }), kompBaru('Visa', 'Visa umroh + bus', { mata: 'USD' }), kompBaru('Handling', 'Handling Saudi + muthowif', { mata: 'SAR', satuan: 'ROMBONGAN' }), kompBaru('Handling', 'Handling CGK')];
+function laBaru(m) {
+  EL = { id: idBaru(), rev: 0, kotor: false, permintaan_id: m ? m.id : '', isi: { peran: 'PENJUAL', nama: 'LA Umroh + tiket', travel_id: m ? m.travel_id : '', berangkat: '', hari: 12, bayar: m ? m.jamaah : null, gratis: 0, min_pax: null, mata_jual: 'IDR', kelipatan: 0, untung: { cara: 'NOMINAL', nilai: null }, komponen: STANDAR(), dp: null, batas_dp: '', batas_lunas: '', berlaku_sampai: '', tidak_termasuk: '', syarat: '', catatan: '' } };
+  hal = 'la'; dipilih = EL.id; gambar(); scrollTo(0, 0);
+}
+const laUbah = (x, salin) => { const i = salinObj(x.isi); if (salin) { i.berangkat = ''; i.berlaku_sampai = ''; i.batas_dp = ''; i.batas_lunas = ''; i.komponen.forEach(k => Object.assign(k, { id: idBaru(), pasti: false, bukti: '', berlaku: '', batas_bayar: '' })); } EL = { id: salin ? idBaru() : x.id, rev: salin ? 0 : x.rev, kotor: !!salin, permintaan_id: salin ? '' : x.permintaan_id, isi: i }; dipilih = EL.id; gambar(); scrollTo(0, 0); };
+LAYAR.la = () => {
+  if (EL) return laEditor();
+  const x = dipilih && M.la.find(y => y.id === dipilih); if (x) return laDetail(x);
+  return [judul('Paket LA', 'Hotel, tiket, visa, bus, dan handling dalam satu harga per jamaah.', tombol('Paket LA baru', async () => laBaru(), 'u')),
+    h('section', { class: 'kartu' }, M.la.length ? tabel(['Paket', 'Berangkat', '>Jamaah', '>Harga per jamaah', 'Peran', 'Status', '>'], M.la.slice().reverse().map(y => [h('div', {}, h('b', {}, y.isi.nama), h('div', { class: 'redup kecil' }, y.nomor + ', ' + cari('travel', y.isi.travel_id).nama)), tg(y.isi.berangkat), rp(y.isi.bayar) + (y.isi.gratis ? ' + ' + y.isi.gratis + ' TL' : ''), y.hasil && y.isi.komponen.every(k => k.harga) ? mu(y.hasil.harga, y.isi.mata_jual) : 'Belum lengkap', NPERAN[y.isi.peran], cap(y.kini), h('button', { onclick: () => ke('la', y.id) }, 'Buka')])) : kosong('Belum ada paket LA.'))];
+};
+function laEditor() {
+  const I = EL.isi, kt = () => { EL.kotor = true; }, seg = () => { kt(); gambar(); }, J = I.mata_jual;
+  const baris = I.komponen.map((k, i) => h('div', { class: 'hotel' }, h('div', { class: 'baris antara' }, h('b', {}, k.nama || 'Komponen ' + (i + 1)), h('button', { type: 'button', class: 't', onclick: () => { I.komponen.splice(i, 1); seg(); } }, 'Hapus')),
+    h('div', { class: 'kisi', style: 'margin-top:8px' }, isian(k, 'jenis', 'Jenis', M.pilihan_la.jenis, { ubah: kt }), isian(k, 'nama', 'Nama', 'teks', { ubah: kt }), isian(k, 'harga', 'Harga', 'angka', { ubah: kt }), isian(k, 'mata', 'Mata uang', MATA, { ubah: kt }), isian(k, 'satuan', 'Satuan', SATUAN, { ubah: () => { if (k.satuan !== 'ORANG' && k.tl === 'PEMASOK') k.tl = 'DITANGGUNG'; seg(); } }),
+      k.satuan === 'KAMAR_MALAM' && isian(k, 'kamar', 'Kamar', 'angka', { ubah: kt }), k.satuan === 'KAMAR_MALAM' && isian(k, 'malam', 'Malam', 'angka', { ubah: kt }), isian(k, 'tl', 'Untuk TL', TLS.filter(t => k.satuan === 'ORANG' || t[0] !== 'PEMASOK'), { ubah: kt }), isian(k, 'batas_bayar', 'Batas bayar pemasok', 'tanggal', { ubah: kt })),
+    centang(k, 'pasti', 'Harga sudah dikonfirmasi pemasok secara tertulis'), h('details', { open: k.pasti || null }, h('summary', {}, 'Pemasok dan bukti'), h('div', { class: 'kisi', style: 'margin-top:8px' }, isian(k, 'pemasok', 'Nama pemasok (tidak dicetak)', 'teks', { ubah: kt }), isian(k, 'bukti', 'Tautan bukti harga', 'teks', { ubah: kt, contoh: 'https://drive.google.com/...' }), isian(k, 'berlaku', 'Harga berlaku sampai', 'tanggal', { ubah: kt }))),
+    k.jenis === 'Hotel' && h('button', { type: 'button', class: 't', onclick: () => laKatalog(k) }, 'Ambil perkiraan dari katalog')));
+  const simpan = async () => { const n = o => o === null || o === undefined ? 0 : o; await api('la', { id: EL.id, rev: EL.rev, permintaan_id: EL.permintaan_id, isi: { ...I, gratis: n(I.gratis), min_pax: I.min_pax || I.bayar, dp: n(I.dp), kelipatan: n(I.kelipatan), untung: { cara: I.untung.cara, nilai: n(I.untung.nilai) }, komponen: I.komponen.map(k => ({ ...k, harga: n(k.harga) })) } }); const id = EL.id; EL = null; dipilih = id; gambar(); scrollTo(0, 0); };
+  return [judul(EL.rev ? 'Ubah paket LA' : 'Paket LA baru', 'Hapus komponen yang tidak dijual di paket ini.', h('button', { onclick: () => { const r = EL.rev, id = EL.id; const pergi = () => { EL = null; dipilih = r ? id : null; gambar(); }; EL.kotor ? tanya('Buang perubahan?', 'Isian yang belum disimpan akan hilang.', { ya: 'Buang', bahaya: 1, f: async () => { EL = null; dipilih = r ? id : null; } }) : pergi(); } }, 'Kembali')),
+    h('section', { class: 'kartu' }, h('h2', {}, '1. Peran dan peserta'), h('div', { class: 'kisi' }, h('div', { style: 'grid-column:1/-1' }, isian(I, 'peran', 'Peran kita di paket ini', PERAN, { ubah: seg })), isian(I, 'nama', 'Nama paket', 'teks', { ubah: kt }), isian(I, 'travel_id', 'Travel', [['', 'Pilih travel']].concat(M.travel.map(t => [t.id, t.nama])), { ubah: kt }), isian(I, 'berangkat', 'Berangkat', 'tanggal', { ubah: kt }), isian(I, 'hari', 'Hari program', 'angka', { ubah: kt }), isian(I, 'bayar', 'Jamaah yang membayar', 'angka', { ubah: kt }), isian(I, 'gratis', 'TL', 'angka', { ubah: kt }), isian(I, 'min_pax', 'Minimal pax', 'angka', { ubah: kt }))),
+    h('section', { class: 'kartu' }, h('h2', {}, '2. Komponen'), I.komponen.length ? baris : kosong('Belum ada komponen.'), h('div', { class: 'baris' }, h('button', { type: 'button', onclick: () => { I.komponen.push(kompBaru('Lainnya', '')); seg(); } }, 'Tambah komponen'))),
+    h('section', { class: 'kartu' }, h('h2', {}, '3. ' + (I.peran === 'PERANTARA' ? 'Jasa kita' : 'Harga jual')), h('div', { class: 'kisi' }, isian(I, 'mata_jual', 'Dijual dalam', MATA, { ubah: seg }), isian(I.untung, 'cara', I.peran === 'PERANTARA' ? 'Cara menghitung jasa' : 'Cara menghitung untung', UNTUNG, { ubah: seg }), isian(I.untung, 'nilai', { NOMINAL: 'Untung per jamaah (' + J + ')', PERSEN: 'Untung (%)', JUAL: 'Harga jual per jamaah (' + J + ')' }[I.untung.cara], 'angka', { ubah: kt }), I.untung.cara !== 'JUAL' && isian(I, 'kelipatan', 'Bulatkan harga ke atas, kelipatan', 'angka', { ubah: kt, contoh: J === 'IDR' ? '50000' : '5' }))),
+    h('section', { class: 'kartu' }, h('h2', {}, '4. Syarat'), h('div', { class: 'kisi' }, isian(I, 'dp', 'Uang muka ke kita (' + J + ')', 'angka', { ubah: kt }), isian(I, 'batas_dp', 'Batas uang muka', 'tanggal', { ubah: kt }), isian(I, 'batas_lunas', 'Batas pelunasan', 'tanggal', { ubah: kt }), isian(I, 'berlaku_sampai', 'Penawaran berlaku sampai (WIB)', 'waktu', { ubah: kt }), isian(I, 'tidak_termasuk', 'Tidak termasuk', 'panjang', { ubah: kt, contoh: 'Contoh: paspor, vaksin, kelebihan bagasi' }), isian(I, 'syarat', 'Syarat pembayaran dan pembatalan', 'panjang', { ubah: kt }), isian(I, 'catatan', 'Catatan internal', 'panjang', { ubah: kt })), h('div', { class: 'baris' }, tombol('Simpan dan hitung', simpan, 'u')))];
+}
+function laKatalog(k) {
+  const d = { kota: /madinah/i.test(k.nama) ? 'Madinah' : 'Makkah', masuk: '', keluar: '', kapasitas: 4, jamaah: (EL.isi.bayar || 0) + (EL.isi.gratis || 0) }, o = h('div');
+  jendela('Perkiraan dari katalog', h('p', { class: 'redup' }, 'Hanya perkiraan. Harga pasti tetap harus dikonfirmasi pemasok.'), h('div', { class: 'kisi' }, isian(d, 'kota', 'Kota', ['Makkah', 'Madinah']), isian(d, 'masuk', 'Masuk', 'tanggal'), isian(d, 'keluar', 'Keluar', 'tanggal'), isian(d, 'kapasitas', 'Orang per kamar', 'angka'), isian(d, 'jamaah', 'Orang, termasuk TL', 'angka')), h('div', { class: 'baris' }, tombol('Bandingkan', async () => { const r = await api('cari', d); o.replaceChildren(hasilSaring({ ...r, tahan: [] }, x => { Object.assign(k, { nama: x.hotel + ' ' + d.kota + ' ' + r.malam + ' malam', harga: Math.round(x.total / r.kamar / r.malam * 100) / 100, mata: 'SAR', satuan: 'KAMAR_MALAM', kamar: r.kamar, malam: r.malam, pasti: false, bukti: '' }); EL.kotor = true; tutup(); gambar(); })); }, 'u')), o);
+}
+function laBanding(x) {
+  const J = x.isi.mata_jual, b = x.banding, U = n => mu(n, J); if (!b) return null; const s = b.PENJUAL, p = b.PERANTARA;
+  return h('section', { class: 'kartu takcetak' }, h('h2', {}, 'Penjual atau perantara?'), tabel(['', 'Penjual', 'Perantara'], [['Harga per jamaah bagi travel', U(s.harga), U(p.harga)], ['Uang yang masuk ke kita', U(s.ditagih), U(p.ditagih) + ' (jasa saja)'], ['Untung bila kurs tidak bergerak', U(s.untung), U(p.untung)], ['Untung bila cadangan kurs terpakai', U(s.untung_aman), U(p.untung)], ['Uang pemasok yang kita tanggung', U(s.modal), U(0)], ['Kurs, pembatalan, dan pemasok gagal', 'Risiko kita', 'Risiko travel, kita mengawal'], ['Harga pemasok', 'Tidak terlihat travel', 'Terlihat travel']].map(r => [h('b', {}, r[0]), r[1], r[2]])));
+}
+function laDetail(x) {
+  const p = x.isi, H = x.hasil, J = p.mata_jual, U = n => mu(n, J), lk = (langkah, y) => api('langkahLA', { id: x.id, rev: x.rev, langkah, ...y }), s = x.kini, D = x.dana, jual = p.peran === 'PENJUAL', buka = ['DRAF', 'MENUNGGU OWNER', 'DISETUJUI', 'TERKIRIM', 'DITOLAK'].includes(x.status), lembar = ['DISETUJUI', 'TERKIRIM', 'BERJALAN', 'SELESAI'].includes(s), jalan = x.status === 'BERJALAN';
+  const kosongH = p.komponen.filter(k => !k.harga).map(k => k.nama), nk = id => (p.komponen.find(k => k.id === id) || {}).nama || '';
+  return [judul(x.nomor + (x.revisi ? ' revisi ' + x.revisi : ''), p.nama + ' untuk ' + cari('travel', p.travel_id).nama, h('button', { onclick: () => ke('la') }, 'Semua paket LA')),
+    h('section', { class: 'kartu takcetak' }, h('div', { class: 'baris', style: 'margin-bottom:10px' }, cap(s), h('span', { class: 'cap' }, NPERAN[p.peran])), kosongH.length > 0 && h('div', { class: 'pesan m' }, 'BELUM LENGKAP. Harga belum diisi: ' + kosongH.join(', ') + '. Angka di bawah belum bisa dipakai menawarkan.'), !p.untung.nilai && h('div', { class: 'pesan' }, 'Untung kita belum diisi.'), H ? angka(['Harga per jamaah', U(H.harga)], [jual ? 'Total tagihan ke travel' : 'Jasa yang kita tagih', U(H.ditagih)], ['Modal semua komponen', U(H.modal)], jual && ['Untung' + (H.cadangan ? ' termasuk cadangan kurs' : '') + ' (' + rp(H.persen) + '%)', U(H.untung), H.untung < 0], jual && H.cadangan > 0 && ['Untung bila cadangan kurs terpakai', U(H.untung_aman), H.untung_aman < 0], H.dibayar_tl > 0 && ['Dibayar per TL', U(H.tl_per_orang)], jual && ['Titik impas', H.impas === null ? 'Rugi' : H.impas + ' jamaah', H.impas === null]) : kosong('Harga belum bisa dihitung. Isi harga komponen; bila ada mata uang berbeda, pastikan kurs sudah ada.'),
+      jual && H && H.impas > 1 && h('p', { class: 'redup kecil' }, 'Bila peserta turun di bawah ' + H.impas + ' tetapi harga dan TL tetap, paket ini rugi.'), x.alasan && h('div', { class: 'pesan m' }, x.alasan), x.alasan_batal && h('div', { class: 'pesan m' }, 'Batal: ' + x.alasan_batal), s === 'MENUNGGU OWNER' && x.belum_pasti.length > 0 && h('div', { class: 'pesan m' }, 'Harga belum pasti: ' + x.belum_pasti.join(', ') + '.'),
+      h('div', { class: 'baris' }, s === 'DRAF' && tombol('Ajukan ke Pemilik', async () => { await lk('AJUKAN'); gambar(); }, 'u'),
+        s === 'MENUNGGU OWNER' && owner() && tombol('Setujui', async () => { if (x.belum_pasti.length || H.untung_aman < 0) return tanya('Setujui dengan catatan?', x.belum_pasti.length ? 'Sebagian harga belum pasti. Lembar penawaran akan bertuliskan "harga dapat berubah", dan travel belum bisa dicatat menerima.' : 'Untung bisa hilang bila kurs bergerak.', { alasan: 'Alasan', ya: 'Setujui', f: y => lk('SETUJUI', { alasan: y.alasan }) }); await lk('SETUJUI'); gambar(); }, 'u'),
+        s === 'DISETUJUI' && tombol('Tandai sudah dikirim ke travel', async () => { await lk('KIRIM'); gambar(); }, 'u'), s === 'TERKIRIM' && (owner() || M.atur.staf_terima) && tombol('Travel menerima', async () => tanya('Travel menerima?', jual ? 'Mulai saat ini kita terikat menyediakan paket dengan harga ini.' : 'Travel membayar tiap pemasok langsung. Kita menagih jasa.', { bukti: 'Tautan bukti persetujuan travel', ya: 'Terima', f: y => lk('TERIMA', { bukti: y.bukti }) }), 'u'),
+        lembar && h('button', { onclick: () => print() }, 'Cetak / PDF'), lembar && h('button', { onclick: () => salin(teksLA(x)) }, 'Salin untuk WhatsApp'), buka && h('button', { onclick: () => laUbah(x) }, 'Ubah'), h('button', { onclick: () => laUbah(x, 1) }, 'Salin jadi paket baru'),
+        ['MENUNGGU OWNER', 'DISETUJUI', 'TERKIRIM'].includes(x.status) && tombol('Tolak / tidak jadi', async () => tanya('Tutup penawaran ini?', 'Bisa diubah dan diajukan lagi nanti.', { alasan: 'Alasan', ya: 'Tutup', bahaya: 1, f: y => lk('TOLAK', y) }), 'b'))),
+    buka && !kosongH.length && laBanding(x),
+    D && h('section', { class: 'kartu takcetak' }, h('h2', {}, 'Uang'), angka(['Tagihan ke travel', U(D.tagihan)], ['Sudah diterima', U(D.diterima)], [D.piutang < 0 ? 'Harus dikembalikan' : 'Belum dibayar', U(Math.abs(D.piutang)), D.piutang !== 0], owner() && jual && ['Saldo uang paket ini', U(D.saldo), D.saldo < 0], owner() && jual && jalan && ['Belum dibayar ke pemasok', U(D.sisa_jual)], owner() && [jalan ? 'Perkiraan hasil akhir' : 'Hasil', U(D.hasil), D.hasil < 0]), owner() && h('div', { class: 'baris' }, h('button', { class: 'u', onclick: () => laKas(x) }, 'Catat uang'))),
+    h('section', { class: 'kartu takcetak' }, h('h2', {}, 'Komponen'), tabel(['Komponen', '>Harga', '>Jumlah', 'TL', 'Status'].concat(D && owner() ? ['>Sisa bayar', '>'] : []), p.komponen.map(k => { const b = H && H.baris.find(y => y.id === k.id), sisa = D && D.sisa ? D.sisa[k.id] : 0; return [h('div', {}, h('b', {}, k.nama), h('div', { class: 'redup kecil' }, k.pemasok)), h('div', {}, mu(k.harga, k.mata), h('div', { class: 'redup kecil' }, SATUAN.find(y => y[0] === k.satuan)[1])), b ? mu(b.asli_h / 100, k.mata) : '-', { DITANGGUNG: 'Gratis', BAYAR: 'Bayar', PEMASOK: 'Gratis pemasok' }[k.tl], k.pasti ? h('a', { href: k.bukti, target: '_blank', rel: 'noopener noreferrer' }, 'Pasti, bukti') : h('span', { class: 'cap e' }, 'Perkiraan')].concat(D && owner() ? [sisa > 0 ? mu(sisa, k.mata) : 'Lunas', sisa > 0 && (jalan) ? h('button', { class: 't', onclick: () => tanya('Tandai lunas?', 'Pakai bila tagihan pemasok ternyata lebih murah, atau sisanya tidak perlu dibayar.', { alasan: 'Penjelasan', ya: 'Tandai lunas', f: y => lk('LUNAS', { komponen_id: k.id, alasan: y.alasan }) }) }, 'Tandai lunas') : ''] : []); }))),
+    D && owner() && h('section', { class: 'kartu takcetak' }, h('h2', {}, 'Catatan uang'), (ks => ks.length ? tabel(['Tanggal', 'Jenis', '>Jumlah', 'Keterangan', '>'], ks.map(k => { const d = ks.some(y => y.membalik === k.id); return [tg(k.tanggal), (k.membalik ? 'Koreksi: ' : '') + NAMA_KASLA[k.jenis], (k.membalik ? '-' : '') + mu(k.jumlah, k.mata), h('div', {}, k.pemasok_id && nk(k.pemasok_id) + ' ', k.catatan, ' ', k.bukti && h('a', { href: k.bukti, target: '_blank', rel: 'noopener noreferrer' }, 'bukti')), !k.membalik && !d && x.status !== 'SELESAI' ? tombol('Koreksi', async () => { const i = idBaru(); tanya('Koreksi catatan?', 'Catatan lama tetap terlihat dan dibuatkan entri pembalik.', { alasan: 'Apa yang salah?', ya: 'Buat koreksi', f: y => api('balikKasLA', { id: i, kas_id: k.id, pesanan_rev: x.rev, alasan: y.alasan }) }); }, 't') : d ? 'dikoreksi' : '']; })) : kosong('Belum ada catatan.'))(M.kasla.filter(k => k.pesanan_id === x.id))),
+    jalan && owner() && h('section', { class: 'kartu takcetak' }, h('h2', {}, 'Menutup paket'), h('p', { class: 'redup' }, 'Bisa diselesaikan setelah jamaah pulang (' + tg(p.kembali) + '), travel lunas, dan semua komponen lunas.'), h('div', { class: 'baris' }, tombol('Selesaikan', async () => { await lk('SELESAI'); gambar(); }, 'u'), h('button', { class: 'b', onclick: () => tanyaAlasan('Batalkan paket?', jual ? 'Uang travel harus dikembalikan, kecuali yang boleh ditahan menurut kontrak. Kejar juga pengembalian dari tiap pemasok.' : 'Pengembalian uang pemasok terjadi antara travel dan pemasok, tetapi tetap Anda kawal.', 'Batalkan paket', y => lk('BATAL', y), true, J) }, 'Batalkan paket'))),
+    lembar && laLembar(x)].filter(Boolean);
+}
+const laTermasuk = x => x.isi.komponen.map(k => k.nama + (k.satuan === 'KAMAR_MALAM' && !/malam|\d+ ?N\b/i.test(k.nama) ? ' ' + k.malam + ' malam' : ''));
+const laTL = x => { const p = x.isi; if (!p.gratis) return ''; const b = p.komponen.filter(k => k.tl === 'BAYAR').map(k => k.nama); return b.length === p.komponen.length ? '' : 'Gratis ' + p.gratis + ' TL (minimal ' + p.min_pax + ' jamaah)' + (b.length ? '. TL membayar sendiri: ' + b.join(', ') + ', ' + mu(x.hasil.tl_per_orang, p.mata_jual) + ' per orang' : '') + '.'; };
+const laUang = x => { const p = x.isi, J = p.mata_jual; return (p.dp ? 'Uang muka ' + mu(p.dp, J) + (p.batas_dp ? ' paling lambat ' + tg(p.batas_dp) : '') + '. ' : '') + 'Pelunasan paling lambat ' + tg(p.batas_lunas) + '.'; };
+const laRinci = x => x.isi.komponen.map(k => { const b = x.hasil.baris.find(y => y.id === k.id); return [k.nama, mu(b.asli_h / 100, k.mata)]; });
+function laLembar(x) {
+  const p = x.isi, H = x.hasil, J = p.mata_jual, tr = cari('travel', p.travel_id), jual = p.peran === 'PENJUAL', belum = x.belum_pasti && x.belum_pasti.length;
+  return h('section', { class: 'kartu', id: 'lembar' }, capUji() && h('div', { class: 'pesan m', style: 'text-align:center;font-weight:700' }, capUji()), belum > 0 && h('div', { class: 'pesan', style: 'text-align:center' }, 'Harga sementara dan dapat berubah sampai dikonfirmasi.'), h('div', { class: 'kepalaL' }, h('div', {}, h('h1', {}, M.atur.usaha), h('div', { class: 'redup' }, M.atur.kontak)), h('div', { class: 'ka' }, h('b', {}, 'Penawaran ' + x.nomor + (x.revisi ? ' rev. ' + x.revisi : '')), h('div', { class: 'redup kecil' }, 'Berlaku sampai ' + tg(p.berlaku_sampai) + ' WIB'))),
+    h('p', {}, 'Untuk ' + tr.nama + ', u.p. ' + tr.pic + '.'), h('h2', {}, p.nama), h('p', {}, 'Program ' + p.hari + ' hari, ' + tg(p.berangkat) + ' s.d. ' + tg(p.kembali) + '. ' + rp(p.bayar) + ' jamaah, minimal ' + rp(p.min_pax) + '.'), h('p', { style: 'font-size:20px' }, h('b', {}, mu(H.harga, J)), ' per jamaah'), laTL(x) && h('p', {}, laTL(x)),
+    jual ? h('div', {}, h('b', {}, 'Termasuk'), h('ul', {}, laTermasuk(x).map(t => h('li', {}, t)))) : h('div', {}, tabel(['Dibayar langsung ke pemasok', '>Jumlah'], laRinci(x)), h('p', { style: 'margin-top:10px' }, h('b', {}, 'Jasa ' + M.atur.usaha + ': ' + mu(H.ditagih, J)), '. Harga per jamaah di atas sudah memuat jasa dan memakai kurs acuan' + (x.kurs ? ' ' + tg(x.kurs.tanggal) : '') + '; kurs bank saat membayar pemasok bisa berbeda.')),
+    p.tidak_termasuk && h('p', {}, h('b', {}, 'Tidak termasuk. '), p.tidak_termasuk), jual && h('p', {}, h('b', {}, 'Total ' + mu(H.total, J) + '. ')), h('p', {}, h('b', {}, 'Pembayaran ke ' + M.atur.usaha + '. '), laUang(x), M.atur.mode === 'NYATA' && M.atur.rekening ? ' Rekening: ' + M.atur.rekening + '.' : ''), h('p', { style: 'white-space:pre-line' }, p.syarat), M.atur.syarat && h('p', { style: 'white-space:pre-line' }, M.atur.syarat));
+}
+const teksLA = x => { const p = x.isi, J = p.mata_jual, H = x.hasil, jual = p.peran === 'PENJUAL'; return (capUji() ? ['*' + capUji() + '*'] : []).concat([M.atur.usaha + ', penawaran ' + x.nomor + (x.revisi ? ' rev. ' + x.revisi : ''), '*' + p.nama + '*', 'Program ' + p.hari + ' hari, ' + tg(p.berangkat) + ' s.d. ' + tg(p.kembali) + ', minimal ' + p.min_pax + ' pax', '', '*' + mu(H.harga, J) + ' per jamaah*' + (x.belum_pasti && x.belum_pasti.length ? ' (harga sementara, dapat berubah)' : ''), '', jual ? 'Termasuk:' : 'Dibayar langsung ke pemasok:'], jual ? laTermasuk(x).map(t => '- ' + t) : laRinci(x).map(r => '- ' + r[0] + ': ' + r[1]), jual ? [] : ['Jasa ' + M.atur.usaha + ': ' + mu(H.ditagih, J)], laTL(x) ? ['', laTL(x)] : [], p.tidak_termasuk ? ['', 'Tidak termasuk: ' + p.tidak_termasuk] : [], ['', laUang(x), p.syarat, 'Berlaku sampai ' + tg(p.berlaku_sampai) + ' WIB']).join('\n'); };
+function laKas(x) {
+  const p = x.isi, J = p.mata_jual, L = p.peran === 'PENJUAL' ? ['TRAVEL_BAYAR', 'BAYAR_KOMPONEN', 'TRAVEL_REFUND', 'REFUND_KOMPONEN', 'BIAYA'] : ['TRAVEL_BAYAR', 'LANGSUNG_KOMPONEN', 'TRAVEL_REFUND', 'LANGSUNG_REFUND', 'BIAYA'], d = { id: idBaru(), pesanan_id: x.id, pesanan_rev: x.rev, jenis: '', komponen_id: '', jumlah: null, mata: J, tanggal: M.hari_ini, bukti: '', catatan: '' }, w = h('div', { class: 'kisi' }), K = () => /KOMPONEN|LANGSUNG/.test(d.jenis);
+  const g = () => w.replaceChildren(...[isian(d, 'jenis', 'Jenis', [['', 'Pilih']].concat(L.map(k => [k, NAMA_KASLA[k]])), { ubah: () => { if (!K()) { d.komponen_id = ''; d.mata = J; } g(); } }), K() && isian(d, 'komponen_id', 'Komponen', [['', 'Pilih']].concat(p.komponen.map(k => [k.id, k.nama])), { ubah: () => { d.mata = (p.komponen.find(k => k.id === d.komponen_id) || { mata: J }).mata; g(); } }), isian(d, 'jumlah', 'Jumlah', 'angka'), isian(d, 'mata', 'Mata uang', MATA), isian(d, 'tanggal', 'Tanggal', 'tanggal', { max: M.hari_ini }), isian(d, 'bukti', 'Tautan bukti transfer', 'teks', { contoh: 'https://drive.google.com/...' }), isian(d, 'catatan', 'Catatan', 'panjang')].filter(Boolean));
+  g(); jendela('Catat uang ' + x.nomor, h('p', {}, p.peran === 'PENJUAL' ? 'Catat hanya uang yang benar-benar sudah berpindah.' : 'Kita hanya menerima jasa. Pembayaran travel ke pemasok dicatat sebagai bukti, tidak masuk kas.'), w, h('div', { class: 'baris' }, tombol('Simpan catatan', async () => { await api('kasLA', d); tutup(); gambar(); kabar('Tercatat'); }, 'u')));
+}
+function kartuLaporanLA() { const l = M.la.filter(x => x.dana && x.status !== 'BERJALAN'); if (!M.la.some(x => x.dana)) return null; const per = f => MATA.map(m => m[0]).map(m => [m, l.filter(x => x.isi.mata_jual === m).reduce((a, x) => a + f(x), 0)]).filter(r => r[1]).map(r => mu(Math.round(r[1] * 100) / 100, r[0])).join(', ') || '0'; return h('section', { class: 'kartu' }, h('h2', {}, 'Paket LA'), angka(['Berjalan', rp(M.la.filter(x => x.status === 'BERJALAN').length)], ['Tertutup', rp(l.length)], ['Hasil paket tertutup', per(x => x.dana.hasil)], ['Belum dibayar travel', per(x => Math.max(0, x.dana.piutang))])); }
+
 /* ===== LAPORAN ===== */
 LAYAR.laporan = () => {
   const r = M.permintaan, jadi = r.filter(x => x.status === 'JADI').length, gagal = r.filter(x => x.status === 'TIDAK JADI'), P = M.pesanan, tutupP = P.filter(s => s.status !== 'BERJALAN'), j = (l, f) => Math.round(l.reduce((a, x) => a + f(x), 0) * 100) / 100, hit = (l, f) => { const m = {}; l.forEach(x => { const k = f(x); m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); }, tp = jadi + gagal.length;
@@ -1920,7 +2330,7 @@ LAYAR.laporan = () => {
   return [judul('Laporan', 'Dihitung dari catatan di aplikasi, bukan laporan akuntansi.'),
     h('section', { class: 'kartu' }, h('h2', {}, 'Hasil usaha'), angka(['Jasa ditagih', sar(j(tutupP, s => s.dana.pendapatan))], ['Belum dibayar travel', sar(j(tutupP, s => Math.max(0, s.dana.piutang_sar)))], ['Biaya nyata', sar(j(P, s => s.dana.biaya))], ['Untung/rugi kurs', sar(j(tutupP, s => s.dana.selisih_kurs))], ['Hasil pesanan tertutup', sar(j(tutupP, s => s.dana.hasil))])),
     h('section', { class: 'kartu' }, h('h2', {}, 'Permintaan menjadi pesanan'), tp ? h('p', {}, h('b', {}, jadi + ' dari ' + tp), ' permintaan yang sudah tertutup menjadi pesanan' + (tp < 20 ? '. Datanya masih sedikit, jangan dijadikan kesimpulan.' : ', ' + rp(Math.round(jadi / tp * 100)) + '%.')) : kosong('Belum ada permintaan yang tertutup.'), gagal.length > 0 && tabel(['Alasan tidak jadi', '>Jumlah'], hit(gagal, x => x.kategori).map(([a, b]) => [a, rp(b)]))),
-    h('section', { class: 'kartu' }, h('h2', {}, 'Per petugas'), tabel(['Petugas', '>Terbuka', '>Jadi', '>Tidak jadi'], org))];
+    kartuLaporanLA(), h('section', { class: 'kartu' }, h('h2', {}, 'Per petugas'), tabel(['Petugas', '>Terbuka', '>Jadi', '>Tidak jadi'], org))];
 };
 
 /* ===== MITRA ===== */
@@ -1952,7 +2362,7 @@ LAYAR.atur = () => {
   (opsi ? Promise.resolve(opsi) : api('opsi')).then(o => { opsi = o; kat.replaceChildren(rp(o.jumlah) + ' harga referensi dari ' + o.hotel.length + ' hotel. Ubah atau tambah di tab "Katalog" pada Google Sheet.', o.ditolak.length ? h('div', { class: 'pesan m', style: 'margin-top:10px' }, 'Baris bermasalah dan diabaikan:', h('ul', {}, o.ditolak.map(x => h('li', {}, x)))) : ''); }).catch(e => kat.textContent = e.message);
   return [judul('Pengaturan'),
     h('section', { class: 'kartu' }, h('div', { class: 'baris antara' }, h('h2', {}, 'Pengguna'), h('button', { onclick: () => formPengguna() }, 'Tambah pengguna')), tabel(['Nama', 'Email', 'Peran', 'Status', '>'], M.pengguna.map(u => [h('b', {}, u.nama), u.email, u.peran === 'Owner' ? 'Pemilik' : 'Staf', u.aktif ? 'Aktif' : 'Nonaktif', h('button', { onclick: () => formPengguna(u) }, 'Ubah')]))),
-    h('section', { class: 'kartu' }, h('h2', {}, 'Usaha dan target'), h('div', { class: 'kisi' }, isian(a, 'usaha', 'Nama usaha', 'teks'), isian(a, 'kontak', 'Kontak di penawaran', 'teks'), isian(a, 'target', 'Target hasil per paket (SAR)', 'angka'), isian(a, 'mata_jasa', 'Jasa biasanya ditagih dalam', MATA), isian(a, 'bufer_idr', 'Bufer kurs rupiah (%)', 'angka'), isian(a, 'bufer_usd', 'Bufer kurs dolar (%)', 'angka'), isian(a, 'syarat', 'Syarat umum di penawaran', 'panjang')), centang(a, 'staf_terima', 'Staf boleh mencatat sendiri bahwa travel menerima penawaran'), h('div', { class: 'baris' }, tombol('Simpan pengaturan', async () => { await api('aturan', a); gambar(); kabar('Pengaturan tersimpan'); }, 'u'))),
+    h('section', { class: 'kartu' }, h('h2', {}, 'Usaha dan target'), h('div', { class: 'kisi' }, isian(a, 'usaha', 'Nama usaha', 'teks'), isian(a, 'kontak', 'Kontak di penawaran', 'teks'), isian(a, 'target', 'Target hasil per paket (SAR)', 'angka'), isian(a, 'rekening', 'Rekening usaha, dicetak di penawaran', 'teks', { penuh: 1 }), isian(a, 'mata_jasa', 'Jasa biasanya ditagih dalam', MATA), isian(a, 'bufer_idr', 'Bufer kurs rupiah (%)', 'angka'), isian(a, 'bufer_usd', 'Bufer kurs dolar (%)', 'angka'), isian(a, 'syarat', 'Syarat umum di penawaran', 'panjang')), centang(a, 'staf_terima', 'Staf boleh mencatat sendiri bahwa travel menerima penawaran'), h('div', { class: 'baris' }, tombol('Simpan pengaturan', async () => { await api('aturan', a); gambar(); kabar('Pengaturan tersimpan'); }, 'u'))),
     kartuGerbang(),
     h('section', { class: 'kartu' }, h('h2', {}, 'Katalog referensi'), kat),
     h('section', { class: 'kartu' }, h('h2', {}, 'Keutuhan data'), h('p', { class: 'redup' }, 'Memeriksa apakah ada catatan yang diubah atau dihapus langsung di Google Sheet.'), h('div', { class: 'baris' }, tombol('Periksa', async () => { const r = await api('periksa'); per.replaceChildren(h('div', { class: 'pesan ' + (r.jumlah ? 'm' : 'h'), style: 'margin-top:12px' }, r.jumlah ? [r.jumlah + ' masalah:', h('ul', {}, r.masalah.map(x => h('li', {}, x)))] : 'Data utuh, ' + r.baris_audit + ' jejak cocok.')); }), h('button', { class: 't', onclick: () => riwayat() }, 'Lihat riwayat aktivitas')), per)];
@@ -1960,7 +2370,7 @@ LAYAR.atur = () => {
 
 /* ===== MULAI ===== */
 $('keluar').onclick = () => { api('keluar').catch(() => {}); M = null; ED = null; simpanToken(''); layarMasuk(); };
-window.addEventListener('beforeunload', e => { if (ED && ED.kotor) e.preventDefault(); });
+window.addEventListener('beforeunload', e => { if ((ED && ED.kotor) || (EL && EL.kotor)) e.preventDefault(); });
 if (window.PB_LATIHAN) { $('latihan').hidden = false; $('latihan').textContent = 'MODE LATIHAN: hotel, harga, dan nama fiktif. Tidak ada yang tersimpan.'; }
 (() => { let t = ''; try { t = sessionStorage.getItem('pb') || ''; } catch (e) {} if (!t || window.PB_LATIHAN) return layarMasuk(); token = t; $('layar').replaceChildren(h('p', { class: 'redup', style: 'text-align:center;margin-top:20vh' }, 'Membuka...')); api('muat').then(r => { M = r; gambar(); }).catch(() => { simpanToken(''); layarMasuk(); }); })();
 </script>
