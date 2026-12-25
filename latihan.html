@@ -146,6 +146,14 @@ details.lagi{border-top:1px solid var(--garis);margin-top:4px;padding-top:4px}de
 @media(max-width:899px){.utama{grid-template-columns:minmax(0,1fr);gap:16px}.utama>.rinci{border-left:0;border-top:1px solid var(--garis);padding:12px 0 0}}
 @media(max-width:640px){.cepat{grid-template-columns:1fr 1fr}.cepat button{min-height:84px}.cepat button:last-child:nth-child(odd){grid-column:1/-1;min-height:56px;flex-direction:row;align-items:center;justify-content:flex-start}.rekB{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;width:100%}.rekB b{font-size:16px;text-align:right}.besar{font-size:28px}.kelTugas.m{margin:0 -4px;padding:12px}.angka b{font-size:18px}}
 @media(max-width:640px){.gulir td[data-l=""] button.u{flex:1}}
+/* Rasa: jendela di HP naik dari bawah dan tombol simpannya selalu terlihat; baris yang bisa dibuka terasa bisa ditekan */
+input.nomor{font-variant-numeric:tabular-nums}
+#lebar .isi>.baris:last-child{position:sticky;bottom:0;background:var(--kertas);padding:12px 0;margin-bottom:-12px;border-top:1px solid var(--garis);z-index:2}
+#belum{position:sticky;top:0;z-index:3}
+tr.klik{transition:background .12s}tr.klik:hover{background:#f6f8fc}button:active:not(:disabled){transform:translateY(1px)}
+.tunggu{max-width:1080px;margin:0 auto}.tunggu p{text-align:center;margin:12vh 0 24px}.tunggu i{display:block;height:92px;border-radius:var(--r);margin:0 0 16px;background:linear-gradient(100deg,#e6e9ef 40%,#f3f5f8 50%,#e6e9ef 60%);background-size:200% 100%;animation:j 1.4s linear infinite}.tunggu i:last-child{height:240px}
+@media(max-width:640px){#lebar{margin:auto 0 0;width:100%;max-width:none;max-height:92dvh;border-radius:16px 16px 0 0}#lebar .isi>.baris:last-child button.u{flex:1}}
+@media(prefers-reduced-motion:reduce){.tunggu i,tr.klik,button{animation:none;transition:none}button:active:not(:disabled){transform:none}}
 </style>
 </head>
 <body>
@@ -644,14 +652,26 @@ function semuaMode_(tabel) {
  * Salinan hanya dipakai bila dibuat pada ujung audit yang sama persis, jadi salinan lama tidak pernah terpakai.
  */
 const POTONG = 30000; // batas Google 100 KB per kunci
+/**
+ * Google baru benar-benar menulis Sheet saat flush, sedangkan ujung audit langsung terlihat orang lain.
+ * Tanpa tanda ini, orang yang membuka layar di sela itu bisa menyimpan data lama sebagai salinan yang dianggap terbaru.
+ * Urutan pembaca: ujung dulu, baru tanda ini. Tanda yang tertinggal karena skrip mati dianggap kosong setelah 7 menit.
+ */
+const TULIS_MAKS = 7 * 60000;
+function mulaiTulis_() { if (!SIMPANAN._tulis) { SIMPANAN._tulis = true; PropertiesService.getScriptProperties().setProperty('SEDANG_TULIS', String(Date.now())); } }
+function selesaiTulis_() { if (!SIMPANAN._tulis) return; SpreadsheetApp.flush(); PropertiesService.getScriptProperties().deleteProperty('SEDANG_TULIS'); SIMPANAN._tulis = false; }
+/** true bila orang lain sedang menulis: salinan cepat tidak dipakai dan tidak dibuat. */
+function adaPenulis_() { if (SIMPANAN._tulis !== undefined) return false; const t = Number(PropertiesService.getScriptProperties().getProperty('SEDANG_TULIS') || 0); return t > 0 && Date.now() - t < TULIS_MAKS; }
+/** Foto hanya menambah jejak audit, tabelnya tidak berubah. Salinan yang ada cukup dipindah ke ujung baru, supaya menyimpan belanja sesudahnya tidak lambat. */
+function geserSalinan_(dulu) { try { const c = CacheService.getScriptCache(), i = JSON.parse(c.get('SALINAN') || 'null'); if (i && dulu && i.ujung === dulu && Date.now() - (i.waktu || 0) < 18000000) { i.ujung = ujung_(); c.put('SALINAN', JSON.stringify(i), 21600); } } catch (e) { console.warn('Salinan cepat tidak digeser: ' + e.message); } }
 function ujung_() { if (SIMPANAN._ujung === undefined) SIMPANAN._ujung = PropertiesService.getScriptProperties().getProperty('UJUNG_AUDIT') || ''; return SIMPANAN._ujung; }
 function dariSalinan_(tabel) {
   if (SIMPANAN._langsung) return null;
   if (SIMPANAN._salinan === undefined) {
     SIMPANAN._salinan = null;
     try {
-      const u = ujung_(), c = CacheService.getScriptCache(), i = JSON.parse(c.get('SALINAN') || 'null');
-      if (u && i && i.ujung === u) {
+      const u = ujung_(); SIMPANAN._ditulis = adaPenulis_(); const c = CacheService.getScriptCache(), i = JSON.parse(c.get('SALINAN') || 'null');
+      if (u && i && i.ujung === u && !SIMPANAN._ditulis) {
         const kunci = []; for (let k = 0; k < i.n; k++) kunci.push(i.id + '_' + k);
         const b = c.getAll(kunci); if (kunci.every(function (k) { return typeof b[k] === 'string'; })) { if (Date.now() - (i.waktu || 0) > 7200000) SIMPANAN._berubah = true; SIMPANAN._salinan = JSON.parse(kunci.map(function (k) { return b[k]; }).join('')); }
       }
@@ -662,7 +682,7 @@ function dariSalinan_(tabel) {
 /** Dipanggil di akhir permintaan, setelah semua tersimpan di Sheet. Gagal pun tidak apa-apa: berikutnya dibaca dari Sheet. */
 function simpanSalinan_() {
   // Hanya setelah permintaan yang memang membaca seluruh data layar.
-  if (SIMPANAN._langsung || !SIMPANAN.Pesanan || !SIMPANAN.LA || (SIMPANAN._salinan && !SIMPANAN._berubah)) return;
+  if (SIMPANAN._langsung || SIMPANAN._ditulis || !SIMPANAN.Pesanan || !SIMPANAN.LA || (SIMPANAN._salinan && !SIMPANAN._berubah)) return;
   try {
     Object.keys(TABEL).forEach(function (t) { if (!SIMPANAN[t]) SIMPANAN[t] = bacaTabel_(t); });
     const o = {}, isi = {}, id = Utilities.getUuid(); Object.keys(TABEL).forEach(function (t) { o[t] = SIMPANAN[t]; });
@@ -694,7 +714,7 @@ function bersih_(o) { const c = Object.assign({}, o); delete c._baris; return c;
 
 /** Simpan satu catatan + jejak audit. Harus dipanggil di dalam kunci. */
 function simpan_(tabel, d, u, tindakan, rinci) {
-  const baris = d._baris, c = bersih_(d);
+  mulaiTulis_(); const baris = d._baris, c = bersih_(d);
   c.rev = (c.rev || 0) + 1; c.diubah = kini_();
   if (BERMODE.indexOf(tabel) >= 0 && !c.mode) c.mode = mode_();
   if (!c.dibuat) { c.dibuat = c.diubah; c.pembuat = u.id; }
@@ -713,7 +733,7 @@ function simpan_(tabel, d, u, tindakan, rinci) {
 }
 /** Jejak audit berantai: setiap baris memuat sidik baris sebelumnya. */
 function audit_(u, tindakan, objek, rincian) {
-  const s = lembar_('Audit'), a = SIMPANAN._audit, n = a ? a.n : s.getLastRow();
+  mulaiTulis_(); const s = lembar_('Audit'), a = SIMPANAN._audit, n = a ? a.n : s.getLastRow();
   const uj = ujung_().trim().split('|'), lalu = a ? a.sidik : n > 1 ? (Number(uj[0]) === n - 1 && uj[1] ? uj[1] : String(s.getRange(n, 6).getValue())) : 'AWAL';
   const isi = JSON.stringify(Object.assign({ no: n, waktu: kini_(), oleh: u.id, tindakan: tindakan, objek: objek }, rincian || {}));
   const sidik = sidik_(lalu + '|' + isi);
@@ -796,10 +816,10 @@ function pengaturan_() {
  * PURE BROKER V30 - LAYANAN: login, hak akses, aturan bisnis.
  * Pintu masuk web hanya doGet() dan api(). Semua fungsi lain berakhiran "_" sehingga tidak bisa dipanggil dari luar.
  */
-const VERSI = '34.1';
+const VERSI = '35.0';
 const MAKAN = ['Bebas', 'Tanpa makan', 'Sarapan', 'Makan dua kali', 'Makan tiga kali'];
 /** Gerbang produksi: setiap butir wajib punya tautan bukti. */
-const GERBANG = [['uat', 'Uji staf selesai: 24 skenario, tanpa cacat berat yang masih terbuka'], ['cadangan', 'Satu cadangan sudah dibuka dan isinya diperiksa'], ['kontrak', 'Kontrak pemasok dan bukti hak jual sudah diperiksa'], ['hukum', 'Perjanjian jasa dengan travel, pajak, dan pencatatan uang sudah disetujui penasihat'], ['akun', 'Verifikasi 2 langkah aktif di akun Google pemilik']];
+const GERBANG = [['uat', 'Uji staf selesai: semua skenario di lembar Uji Staf, tanpa cacat berat yang masih terbuka'], ['cadangan', 'Satu cadangan sudah dibuka dan isinya diperiksa'], ['kontrak', 'Kontrak pemasok dan bukti hak jual sudah diperiksa'], ['hukum', 'Perjanjian jasa dengan travel, pajak, dan pencatatan uang sudah disetujui penasihat'], ['akun', 'Verifikasi 2 langkah aktif di akun Google pemilik']];
 const SESI_JAM = 10, KODE_MENIT = 10, KODE_COBA = 5, KODE_PER_JAM = 5, KODE_PER_HARI = 60;
 const JENIS_KAS = ['BAYAR_LANGSUNG', 'REFUND_LANGSUNG', 'JASA_DITERIMA', 'JASA_DIKEMBALIKAN', 'BIAYA', 'KAMAR_DITERIMA', 'KAMAR_DIBAYAR', 'KAMAR_DIKEMBALIKAN', 'KAMAR_KEMBALI', 'KAMAR_SELISIH'];
 const JALUR = ['LANGSUNG', 'LEWAT KITA'];
@@ -826,8 +846,8 @@ function api(teksPermintaan) {
     SIMPANAN = {}; // baca ulang setelah mendapat giliran
     const u = t.umum ? null : sesi_(q.t);
     if (t.owner && u.peran !== 'Owner') throw Mesin.Salah('Khusus Pemilik');
-    const hasil = t.f(d, u, q.t);
-    if (kunci) SpreadsheetApp.flush();
+    const dulu = t.ringan && t.tulis ? ujung_() : '', hasil = t.f(d, u, q.t);
+    if (kunci) { SpreadsheetApp.flush(); selesaiTulis_(); if (dulu && dulu !== ujung_()) geserSalinan_(dulu); }
     const out = { ok: true, d: hasil === undefined ? null : hasil };
     if (t.tulis && !t.umum && !t.ringan) out.muat = muat_(u);
     if (!t.ringan && (!t.umum || q.a === 'masuk')) simpanSalinan_();
@@ -836,7 +856,10 @@ function api(teksPermintaan) {
     if (e.bisnis) return JSON.stringify({ ok: false, e: e.message, keluar: !!e.keluar, ragu: e.ragu });
     console.error(e && e.stack ? e.stack : e);
     return JSON.stringify({ ok: false, e: 'Kesalahan sistem. Data mungkin belum tersimpan; muat ulang dan periksa sebelum mengulang.' });
-  } finally { if (kunci) kunci.releaseLock(); }
+  } finally {
+    // Gagal di tengah jalan: yang sudah tertulis dituntaskan dulu sebelum orang berikutnya mendapat giliran.
+    if (kunci) { try { selesaiTulis_(); } catch (e) { console.error(e); } kunci.releaseLock(); }
+  }
 }
 
 /* ---------- LOGIN: kode sekali pakai lewat email ---------- */
@@ -981,6 +1004,7 @@ function muat_(u) {
   const travel = semua_('Travel').map(bersih_), pemasok = semua_('Pemasok').map(bersih_), orang = semua_('Pengguna').map(bersih_);
   // Rekening dan dokumen kontrak hanya untuk Pemilik. Staf menerimanya lewat instruksi pembayaran yang sudah diperiksa.
   if (!owner) pemasok.forEach(function (s) { delete s.rekening; delete s.bukti; });
+  if (!owner) delete at.gerbang; // tautan bukti kontrak dan hukum hanya untuk Pemilik
   const m = { paket: paket, konf: konf, pen: pen, pes: pes, minta: minta, travel: travel, pemasok: pemasok, orang: orang };
   Object.assign(m, muatLA_(u)); m.uang = muatUang_(u);
   minta.forEach(function (r) { Object.assign(r, tahap_(r, m)); });
@@ -1543,7 +1567,7 @@ function hanyaPemilik_() {
 }
 function pesan_(judul, isi) { SpreadsheetApp.getUi().alert(judul, isi, SpreadsheetApp.getUi().ButtonSet.OK); }
 
-function menuPasang() { const e = hanyaPemilik_(); const h = pasang_(e); pesan_('Pemasangan selesai', h.join('\n')); }
+function menuPasang() { const e = hanyaPemilik_(); const h = pasang_(e); selesaiTulis_(); pesan_('Pemasangan selesai', h.join('\n')); }
 function menuUji() {
   hanyaPemilik_(); const h = ujiMandiri_();
   // Syarat membuka produksi: uji ini lulus di server Google dengan versi kode yang sama.
@@ -1615,7 +1639,7 @@ function tugasHarian(e) {
   if (!e || !e.triggerUid || !ScriptApp.getProjectTriggers().some(function (t) { return t.getUniqueId() === String(e.triggerUid); })) throw new Error('Ditolak');
   const p = PropertiesService.getScriptProperties(), lalu = p.getProperty('CADANGAN'), baris = [];
   const kunci = LockService.getScriptLock(); kunci.waitLock(60000); // jangan menulis bersamaan dengan pengguna
-  try { tugasHarian_(p, lalu, baris); } finally { SpreadsheetApp.flush(); kunci.releaseLock(); }
+  try { tugasHarian_(p, lalu, baris); } finally { SpreadsheetApp.flush(); selesaiTulis_(); kunci.releaseLock(); }
 }
 function tugasHarian_(p, lalu, baris) {
   SIMPANAN = {}; bersihkanSesi_();
@@ -1626,10 +1650,16 @@ function tugasHarian_(p, lalu, baris) {
   const k = periksaKeutuhan_();
   if (k.jumlah) baris.push('BAHAYA: ' + k.jumlah + ' data berubah di luar aplikasi. Buka menu Pure Broker > Periksa keutuhan data.');
   semua_('Pengguna').filter(function (x) { return x.aktif; }).forEach(function (o) {
-    const isi = (o.peran === 'Owner' ? baris : []).concat(perhatian_(o).map(function (x) { return '- ' + x.teks; }));
+    const isi = (o.peran === 'Owner' ? baris : []).concat(perhatian_(o).map(function (x) { return '- ' + tulisRapi_(x.teks); }));
     if (isi.length) MailApp.sendEmail(o.email, (mode_() === 'NYATA' ? '' : '[UJI COBA] ') + 'MERXIA: ' + isi.length + ' hal perlu perhatian', isi.join('\n'));
   });
-  SIMPANAN = {}; hangatkan_(); // orang pertama yang masuk pagi ini tidak perlu menunggu
+  selesaiTulis_(); SIMPANAN = {}; hangatkan_(); // orang pertama yang masuk pagi ini tidak perlu menunggu
+}
+
+/** Tanggal dan mata uang di email ditulis seperti di layar: 23 Des 2026, Rp 1.750.000. */
+function tulisRapi_(s) {
+  const b = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  return String(s).replace(/\b(\d{4})-(\d\d)-(\d\d)\b(?![-\w])/g, function (a, y, m, d) { return b[m - 1] ? Number(d) + ' ' + b[m - 1] + ' ' + y : a; }).replace(/(-?)(\d[\d.]*(?:,\d+)?) (IDR|USD)\b/g, function (a, n, x, m) { return n + (m === 'IDR' ? 'Rp ' : 'USD ') + x; });
 }
 
 /** Uji di server Google yang sebenarnya, termasuk perilaku Sheet yang tidak bisa ditiru komputer lain. */
@@ -2581,10 +2611,11 @@ function jadwal_() {
 function bukuHarian_(d, u) {
   wajibUang_(u); if (typeof d.bulan !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(d.bulan)) throw Mesin.Salah('Pilih bulan');
   const J = pengaturan_().mata_laporan || pengaturan_().mata_jasa, a = [], rek = {}; semua_('Rekening').forEach(function (r) { rek[r.id] = '1100 Uang di ' + r.nama; });
+  const uangI = {}, kasI = {}; semua_('Uang').forEach(function (x) { uangI[x.id] = x; }); semua_('Kas').forEach(function (x) { kasI[x.id] = x; }); // dibaca sekali, bukan sekali per baris
   const R = function (i) { return rek[i] || '1190 Uang tanpa rekening'; }, T = function (t, ket, db, kr, h, m, kunci) { if (t.slice(0, 7) !== d.bulan || !h) return; if (h < 0) { const x = db; db = kr; kr = x; h = -h; } a.push([t, ket, db, kr, Mesin.sar(h), m, Mesin.sar(setara_(h, m, J, t)), kunci]); };
   gerak_().forEach(function (x) {
-    if (x.rek === BERES) return; const k = x.sumber === 'Uang' ? cari_('Uang', x.id) : null, akhir = x.kunci.split(':')[2];
-    const kk = x.sumber === 'Kas' && x.jenis.indexOf('KAMAR_') === 0, kj = kk && x.jenis === 'KAMAR_DITERIMA' ? cari_('Kas', x.id) : null, js = kj ? h_(kj.jasa_bagian) * (kj.membalik ? -1 : 1) : 0;
+    if (x.rek === BERES || x.tanggal.slice(0, 7) !== d.bulan) return; const k = x.sumber === 'Uang' ? uangI[x.id] || null : null, akhir = x.kunci.split(':')[2];
+    const kk = x.sumber === 'Kas' && x.jenis.indexOf('KAMAR_') === 0, kj = kk && x.jenis === 'KAMAR_DITERIMA' ? kasI[x.id] || null : null, js = kj ? h_(kj.jasa_bagian) * (kj.membalik ? -1 : 1) : 0;
     if (js) T(x.tanggal, x.teks + ' (bagian jasa)' + (x.batal ? ' (dibatalkan)' : ''), R(x.rek), '2100 Uang jasa dari travel', js, x.mata, x.kunci + ':jasa');
     const lawan = kk ? '2120 Titipan uang kamar' : x.sumber === 'Kas' ? (x.jenis === 'BIAYA' ? '5000 Biaya pesanan hotel' : '2100 Uang jasa dari travel') : x.sumber === 'KasLA' ? '2150 Titipan paket LA' : akhir === 'biaya' ? '5100 Biaya usaha: Biaya bank' : { BIAYA: '5100 Biaya usaha: ', BIAYA_KEMBALI: '5100 Biaya usaha: ', BAYAR_TAGIHAN: '2200 Utang biaya', PINDAH: '1195 Uang sedang dipindah', MODAL: '3100 Modal pemilik', AMBIL: '3200 Diambil pemilik', TITIP_MASUK: '2130 Titipan pihak lain', TITIP_KELUAR: '2130 Titipan pihak lain' }[x.jenis] + (k && k.golongan ? k.golongan : '');
     T(x.tanggal, x.teks + (x.batal ? ' (dibatalkan)' : ''), R(x.rek), lawan, x.h - js, x.mata, x.kunci);
@@ -2857,7 +2888,9 @@ const rapiTeks = s => typeof s !== 'string' ? s : s.replace(/\b(\d{4})-(\d\d)-(\
 const waktuWIB = iso => tg(new Date(Date.parse(iso) + 7 * 3600000).toISOString().slice(0, 16));
 const plus = (s, n) => new Date(Date.parse(s + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const malam = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
-const simpanToken = t => { token = t; try { t ? sessionStorage.setItem('pb', t) : sessionStorage.removeItem('pb'); } catch (e) {} };
+/* "Tetap masuk" hanya bila dicentang sendiri. Server tetap mengakhiri sesi setelah 10 jam. */
+const simpanToken = (t, lama) => { token = t; try { sessionStorage.removeItem('pb'); localStorage.removeItem('pb'); if (t) (lama ? localStorage : sessionStorage).setItem('pb', t); } catch (e) {} };
+const tokenAda = () => { try { return sessionStorage.getItem('pb') || localStorage.getItem('pb') || ''; } catch (e) { return ''; } };
 const kabar = t => { $('kabar').replaceChildren(ik('cek'), t); $('kabar').hidden = false; clearTimeout(kabar.t); kabar.t = setTimeout(() => $('kabar').hidden = true, 4500); };
 const owner = () => M.aku.peran === 'Owner';
 const cari = (l, id) => M[l].find(x => x.id === id) || {};
@@ -2871,7 +2904,7 @@ async function api(a, d) { try { return await kirim(a, d); } catch (e) { if (!e.
 function kirim(a, d) {
   sibuk++; $('kerja').hidden = false;
   return new Promise((ya, tidak) => google.script.run
-    .withSuccessHandler(s => { const r = JSON.parse(s); if (r.ok) { if (r.muat) M = r.muat; ya(r.d); } else { if (r.keluar && M) { simpanToken(''); M = null; layarMasuk(r.e); } tidak(Object.assign(Error(rapiTeks(r.e)), { ragu: r.ragu })); } })
+    .withSuccessHandler(s => { const r = JSON.parse(s); if (r.ok) { if (r.muat) M = r.muat; ya(r.d); } else { if (r.keluar && M) { simpanToken(''); M = null; layarMasuk(r.e); } tidak(Object.assign(Error(rapiTeks(r.e)), { ragu: r.ragu, keluar: r.keluar })); } })
     .withFailureHandler(() => tidak(Error('Tidak terhubung ke server. Data belum tentu tersimpan; tekan tombol yang sama sekali lagi.')))
     .api(JSON.stringify({ a, d: d || {}, t: token }))
   ).finally(() => { if (!--sibuk) $('kerja').hidden = true; });
@@ -2883,11 +2916,25 @@ function tombol(teks, f, kelas) {
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'], LEBAR = matchMedia('(min-width:1100px)');
 /* Gema di bawah isian: tanggal lengkap dengan harinya dan angka dengan titik ribuan, supaya salah ketik langsung terlihat. */
 function gemaT(t, v, x) { if (v === '' || v === null || v === undefined) return ''; if (t === 'tanggal' || t === 'waktu') { const w = Date.parse(String(v).slice(0, 10) + 'T00:00:00Z'); return isNaN(w) ? '' : HARI[new Date(w).getUTCDay()] + ', ' + tg(String(v)); } if (t === 'angka') { const n = Number(v), m = x.uang && x.uang(); return Number.isFinite(n) && (m ? n > 0 : Math.abs(n) >= 1000) ? (m ? mu(n, m) : rp(n)) : ''; } return ''; }
+/* Angka ditulis cara Indonesia: titik untuk ribuan, koma untuk pecahan. "185.000" dan "185,000" sama-sama 185 ribu; "12,5" dan "12.5" sama-sama dua belas setengah.
+   x.kurs: boleh lebih dari dua angka pecahan. x.kecil: angka kecil seperti 3,75 yang tidak pernah ribuan. */
+function bacaAngka(s, x, hapus) {
+  let t = String(s).replace(/[^\d.,-]/g, ''); const minus = t[0] === '-' && x && x.min < 0; t = t.replace(/-/g, ''); if (!/\d/.test(t)) return { n: null, t: minus ? '-' : '' };
+  const i = Math.max(t.lastIndexOf('.'), t.lastIndexOf(',')), k = t[i], dep = i < 0 ? t : t.slice(0, i), akh = i < 0 ? '' : t.slice(i + 1), sekali = !dep.includes(k) || (k === '.' && /^\d{1,3}(\.\d{3})+$/.test(dep));
+  const pecah = i >= 0 && !(hapus && k === '.') && (x && x.kecil ? !dep.includes(k) : sekali && (akh.length < 3 || (x && x.kurs && akh.length > 3 && !dep.includes(k)))), utuh = (pecah ? dep : t).replace(/\D/g, '') || '0', n = Number(utuh + (pecah && akh ? '.' + akh : ''));
+  return { n: minus ? -n : n, t: (minus ? '-' : '') + Number(utuh).toLocaleString('id-ID') + (pecah ? k + akh : '') };
+}
+const tulisAngka = n => n === null || n === undefined || n === '' ? '' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 6 });
+/* Merapikan sambil diketik tanpa memindahkan kursor. */
+function ketikAngka(e, x, ev) {
+  const hapus = /^delete/.test(ev && ev.inputType || '') && !e.pecahTitik, kanan = e.value.slice(e.selectionEnd ?? e.value.length).replace(/[^\d,]/g, '').length, r = bacaAngka(e.value, x, hapus); e.pecahTitik = /\.\d{0,2}$/.test(r.t) && !/\.\d{3}$/.test(r.t);
+  if (r.t !== e.value) { e.value = r.t; let p = r.t.length; for (let c = kanan; p > 0 && c > 0; p--) if (/[\d,]/.test(r.t[p - 1])) c--; try { e.setSelectionRange(p, p); } catch (z) {} } return r.n;
+}
 /* Isian yang langsung menulis ke objek o[k]. t: teks | angka | tanggal | waktu | panjang | [pilihan] */
 function isian(o, k, nama, t, x) {
-  x = x || {}; if (k === 'bukti' && t === 'teks' && !/folder/.test(nama)) return isianFoto(o, k, nama, x); let e; const gm = h('small', { class: 'gema' }), ubah = () => { o[k] = t === 'angka' ? (e.value === '' ? null : Number(e.value)) : e.value; e.removeAttribute('aria-invalid'); const w = e.closest('[data-form],dialog'); if (w && !w.querySelector('[aria-invalid]')) w.querySelectorAll('.galat').forEach(y => y.remove()); gm.className = 'gema'; gm.textContent = gemaT(t, o[k], x); if (x.ubah) x.ubah(); };
+  x = x || {}; if (k === 'bukti' && t === 'teks' && !/folder/.test(nama)) return isianFoto(o, k, nama, x); let e; const gm = h('small', { class: 'gema' }), ubah = ev => { o[k] = t === 'angka' ? ketikAngka(e, x, ev) : e.value; e.removeAttribute('aria-invalid'); const w = e.closest('[data-form],dialog'); if (w && !w.querySelector('[aria-invalid]')) w.querySelectorAll('.galat').forEach(y => y.remove()); gm.className = 'gema'; gm.textContent = gemaT(t, o[k], x); if (x.ubah) x.ubah(); };
   if (Array.isArray(t)) { e = h('select', {}, t.map(v => Array.isArray(v) ? h('option', { value: v[0] }, v[1]) : h('option', { value: v }, v || 'Pilih'))); e.value = o[k] ?? ''; e.onchange = ubah; }
-  else { e = h(t === 'panjang' ? 'textarea' : 'input', { type: { angka: 'number', tanggal: 'date', waktu: 'datetime-local', email: 'email' }[t] || (t === 'panjang' ? null : 'text'), min: x.min ?? (t === 'angka' ? 0 : null), max: x.max, step: t === 'angka' ? 'any' : null, placeholder: x.contoh, maxlength: x.maks, inputmode: x.mode || (t === 'angka' ? 'decimal' : null), autocomplete: x.auto || 'off' }); e.value = o[k] ?? ''; e.oninput = ubah; if (t === 'angka') e.onwheel = () => e.blur(); }
+  else { e = h(t === 'panjang' ? 'textarea' : 'input', { type: { tanggal: 'date', waktu: 'datetime-local', email: 'email' }[t] || (t === 'panjang' ? null : 'text'), min: t === 'angka' ? null : x.min, max: x.max, class: t === 'angka' ? 'nomor' : null, placeholder: x.contoh, maxlength: x.maks, inputmode: x.mode || (t === 'angka' ? 'decimal' : null), autocomplete: x.auto || 'off' }); e.value = t === 'angka' ? tulisAngka(o[k]) : o[k] ?? ''; e.oninput = ubah; if (t === 'angka') e.onblur = () => { e.value = tulisAngka(o[k]); }; }
   if (x.wajib) { e.setAttribute('aria-required', 'true'); e.dataset.wajib = nama; } e.dataset.f = k + '~' + nama; gm.textContent = gemaT(t, o[k], x);
   return h('label', { class: 'k' + (x.penuh || t === 'panjang' ? ' penuh' : ''), style: t === 'panjang' ? 'grid-column:1/-1' : null }, h('span', {}, nama, x.wajib && h('i', { 'aria-hidden': 'true' }, '\u00a0*')), e, gm);
 }
@@ -2895,7 +2942,7 @@ function isian(o, k, nama, t, x) {
 const FOTO = {}; // foto yang baru diambil, supaya tidak perlu diunduh lagi untuk ditampilkan
 function isianFoto(o, k, nama, x) {
   const w = h('div', { class: 'k penuh', style: 'grid-column:1/-1' }), g = () => {
-    const ada = /^foto:/.test(o[k] || ''), gm = h('small', { class: 'gema' }), f = h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Pilih foto ' + nama, onchange: async e => { const b = e.target.files[0]; if (!b) return; t.disabled = true; gm.className = 'gema'; gm.textContent = 'Menyimpan foto...'; try { const r = await kecilkan(b), s = await api('foto', { id: idBaru(), isi: r.isi, rupa: r.rupa }); FOTO[s.url] = r.isi; o[k] = s.url; g(); if (x.ubah) x.ubah(); if (x.dibaca) x.dibaca(r.kanvas); } catch (er) { t.disabled = false; f.value = ''; gm.className = 'gema salah'; gm.textContent = er.message; } } });
+    const ada = /^foto:/.test(o[k] || ''), gm = h('small', { class: 'gema' }), f = h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Pilih foto ' + nama, onchange: async e => { const b = e.target.files[0]; if (!b) return; t.disabled = true; gm.className = 'gema'; gm.textContent = 'Menyimpan foto...'; try { const r = await kecilkan(b), s = await api('foto', { id: idBaru(), isi: r.isi, rupa: r.rupa }); FOTO[s.url] = r.isi; o[k] = s.url; g(); $('lebar').kotor = $('lebar').open; if (x.ubah) x.ubah(); if (x.dibaca) x.dibaca(r.kanvas); } catch (er) { t.disabled = false; f.value = ''; gm.className = 'gema salah'; gm.textContent = er.message; } } });
     const t = h('button', { type: 'button', onclick: () => f.click() }, ik('foto'), ada ? 'Ganti foto' : 'Ambil foto'), e = h('input', { type: 'text', value: ada ? '' : o[k] || '', placeholder: 'atau tempel tautan https://', autocomplete: 'off', 'aria-label': nama + ', tautan', oninput: () => { o[k] = e.value; e.removeAttribute('aria-invalid'); gm.textContent = ''; if (x.ubah) x.ubah(); } }); e.dataset.f = k + '~' + nama; if (x.wajib && !ada) { e.setAttribute('aria-required', 'true'); e.dataset.wajib = nama; }
     w.replaceChildren(h('span', {}, nama.replace(/^Tautan (foto )?/, 'Foto ').replace(/^Foto foto/i, 'Foto'), x.wajib && h('i', { 'aria-hidden': 'true' }, '\u00a0*')), h('div', { class: 'fotoB' }, ada && gambarKecil(o[k]), t, f, ada ? h('button', { type: 'button', class: 't', onclick: () => { o[k] = ''; g(); if (x.ubah) x.ubah(); } }, 'Hapus') : e), gm);
   }; g(); return w;
@@ -2926,12 +2973,12 @@ const tabel = (kep, isi) => h('div', { class: 'gulir' }, h('table', {}, h('thead
    kolom: [[judul, isi(x), nilaiUrut(x)?]], x: { teks(x), status(x), buka(x), tombol(x) } */
 const DF = {};
 function daftar(kunci, data, kolom, x) {
-  const s = DF[kunci] || (DF[kunci] = { q: '', s: '', u: null, naik: true }), w = h('div'), cocok = d => s.q.toLowerCase().split(/\s+/).every(p => x.teks(d).toLowerCase().includes(p)), stat = x.status ? [...new Set(data.map(x.status))] : []; if (s.s && !stat.includes(s.s)) s.s = '';
-  const isi = () => {
+  const s = DF[kunci] || (DF[kunci] = { q: '', s: '', u: null, naik: true }), HL = 50, w = h('div'), cocok = d => s.q.toLowerCase().split(/\s+/).every(p => x.teks(d).toLowerCase().includes(p)), stat = x.status ? [...new Set(data.map(x.status))] : []; if (s.s && !stat.includes(s.s)) s.s = '';
+  let batas = HL; const isi = () => {
     let l = data.filter(d => cocok(d) && (!s.s || x.status(d) === s.s)); if (s.u !== null) { const f = kolom[s.u][2]; l = l.slice().sort((a, b) => { const p = f(a), q = f(b); return (typeof p === 'string' ? p.localeCompare(q, 'id') : p - q) * (s.naik ? 1 : -1); }); }
-    cip.forEach(c => c.setAttribute('aria-pressed', String((c.dataset.s || '') === s.s)));
-    w.replaceChildren(l.length ? h('div', { class: 'gulir' }, h('table', {}, h('thead', {}, h('tr', {}, kolom.map((k, i) => h('th', { class: k[0][0] === '>' ? 'ka' : '', 'aria-sort': s.u === i ? (s.naik ? 'ascending' : 'descending') : null }, k[2] && data.length > 1 ? h('button', { type: 'button', title: 'Urutkan menurut ' + k[0].replace('>', '').toLowerCase(), onclick: () => { s.naik = s.u === i ? !s.naik : true; s.u = i; isi(); w.querySelectorAll('th')[i].querySelector('button').focus(); } }, k[0].replace('>', ''), ik('urut')) : k[0].replace('>', ''))), h('th', {}, ''))),
-      h('tbody', {}, l.map(d => h('tr', { class: x.buka ? 'klik' : '', onclick: x.buka ? e => { if (!e.target.closest('button,a,input') && !String(getSelection())) x.buka(d); } : null }, kolom.map(k => h('td', { class: k[0][0] === '>' ? 'ka' : '', 'data-l': k[0].replace('>', '') }, h('div', {}, k[1](d)))), h('td', { class: x.buka ? 'ka pnh' : 'ka', 'data-l': '' }, x.buka ? h('button', { type: 'button', class: 'kotak', 'aria-label': 'Buka', onclick: () => x.buka(d) }, ik('kanan')) : x.tombol(d)))))))
+    const semuaL = l.length; l = l.slice(0, batas); cip.forEach(c => c.setAttribute('aria-pressed', String((c.dataset.s || '') === s.s)));
+    w.replaceChildren(l.length ? h('div', {}, h('div', { class: 'gulir' }, h('table', {}, h('thead', {}, h('tr', {}, kolom.map((k, i) => h('th', { class: k[0][0] === '>' ? 'ka' : '', 'aria-sort': s.u === i ? (s.naik ? 'ascending' : 'descending') : null }, k[2] && data.length > 1 ? h('button', { type: 'button', title: 'Urutkan menurut ' + k[0].replace('>', '').toLowerCase(), onclick: () => { s.naik = s.u === i ? !s.naik : true; s.u = i; isi(); w.querySelectorAll('th')[i].querySelector('button').focus(); } }, k[0].replace('>', ''), ik('urut')) : k[0].replace('>', ''))), h('th', {}, ''))),
+      h('tbody', {}, l.map(d => h('tr', { class: x.buka ? 'klik' : '', onclick: x.buka ? e => { if (!e.target.closest('button,a,input') && !String(getSelection())) x.buka(d); } : null }, kolom.map(k => h('td', { class: k[0][0] === '>' ? 'ka' : '', 'data-l': k[0].replace('>', '') }, h('div', {}, k[1](d)))), h('td', { class: x.buka ? 'ka pnh' : 'ka', 'data-l': '' }, x.buka ? h('button', { type: 'button', class: 'kotak', 'aria-label': 'Buka', onclick: () => x.buka(d) }, ik('kanan')) : x.tombol(d))))))), semuaL > l.length && h('div', { class: 'baris', style: 'justify-content:center;margin-top:12px' }, h('button', { type: 'button', onclick: () => { batas += HL; isi(); } }, 'Tampilkan ' + Math.min(HL, semuaL - l.length) + ' lagi'), h('span', { class: 'redup kecil' }, rp(l.length) + ' dari ' + rp(semuaL))))
       : h('div', { class: 'sepi' }, h('p', {}, 'Tidak ada yang cocok dengan saringan ini.'), h('button', { type: 'button', onclick: () => { s.q = ''; s.s = ''; const c = w.parentNode.querySelector('.cr input'); if (c) c.value = ''; isi(); } }, 'Hapus saringan')));
   };
   const cip = stat.length > 1 ? [h('button', { type: 'button', class: 'cip', onclick: () => { s.s = ''; isi(); } }, 'Semua ' + data.length)].concat(stat.map(y => h('button', { type: 'button', class: 'cip', 'data-s': y, onclick: () => { s.s = y; isi(); } }, cap(y).textContent + ' ' + data.filter(d => x.status(d) === y).length))) : [];
@@ -2942,26 +2989,33 @@ const kosong = (t, ...x) => h('div', { class: 'sepi' }, h('p', {}, t), x);
 const alur = (l, i) => h('ol', { class: 'alur takcetak', 'aria-label': 'Tahap' }, l.map((t, j) => h('li', { class: j < i ? 'sudah' : j === i ? 'kini' : '', 'aria-current': j === i ? 'step' : null }, t)));
 /* Rute digambar sebanding dengan jumlah malam. */
 function pitaRute(awal, rute) { let m = awal; const r = rute.map(x => { const n = m && x.keluar ? malam(m, x.keluar) : 0, y = { kota: x.kota, n, a: m, b: x.keluar }; m = x.keluar || m; return y; }); return r.length && r.every(y => y.n > 0) ? h('div', { class: 'rute' }, r.map(y => h('div', { style: 'flex-grow:' + y.n + ';--w:' + ({ Madinah: '#5b8fcb', Makkah: '#1d4f91' }[y.kota] || '#c9cacf') }, h('b', {}, y.kota), y.n + ' malam, ' + tg(y.a).replace(/ \d{4}$/, '') + ' s.d. ' + tg(y.b).replace(/ \d{4}$/, '')))) : null; }
-function jendela(judul, ...isi) { const d = $('lebar'); d.replaceChildren(h('div', { class: 'isi' }, h('div', { class: 'kepalaJ' }, h('h2', { id: 'jdl' }, judul), h('button', { type: 'button', class: 'kotak', onclick: () => d.close(), 'aria-label': 'Tutup' }, ik('silang'))), ...isi)); if (!d.open) d.showModal(); d.scrollTop = 0; }
-const tutup = () => $('lebar').close();
+function jendela(judul, ...isi) { const d = $('lebar'); d.replaceChildren(h('div', { class: 'isi' }, h('div', { class: 'kepalaJ' }, h('h2', { id: 'jdl' }, judul), h('button', { type: 'button', class: 'kotak', onclick: cobaTutup, 'aria-label': 'Tutup' }, ik('silang'))), ...isi)); d.kotor = false; if (!d.open) d.showModal(); d.scrollTop = 0; }
+const tutup = () => { const d = $('lebar'); d.kotor = false; d.close(); };
+/* Menutup lewat silang, Escape, atau tombol kembali di HP: bila sudah ada yang diisi, tanyakan dulu. */
+function cobaTutup() {
+  const d = $('lebar'); if (!d.kotor) return tutup(); let b = $('belum'); if (!b) { b = h('div', { class: 'pesan', id: 'belum', role: 'alert' }, h('b', {}, 'Isian ini belum disimpan.'), h('div', { class: 'baris', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'u', onclick: () => { b.remove(); const i = d.querySelector('[data-f]'); if (i) i.focus(); } }, 'Lanjut mengisi'), h('button', { type: 'button', class: 'b', onclick: tutup }, 'Buang isian'))); d.querySelector('.kepalaJ').after(b); }
+  d.scrollTop = 0; b.querySelector('button').focus();
+}
+{ const d = $('lebar'); d.addEventListener('input', () => { d.kotor = true; }); d.addEventListener('cancel', e => { if (d.kotor) { e.preventDefault(); cobaTutup(); } });
+  d.addEventListener('keydown', e => { const t = e.target; if (e.key !== 'Enter' || e.isComposing || e.repeat || t.tagName !== 'INPUT' || !t.dataset.f || t.type === 'radio') return; const u = [...d.querySelectorAll('button.u')].pop(); if (u && !u.disabled) { e.preventDefault(); t.blur(); u.click(); } }); }
 function tanya(judul, teks, o) { const d = { alasan: '', bukti: '' }; o = o || {}; jendela(judul, h('p', {}, teks), h('div', { class: 'kisi' }, o.alasan && isian(d, 'alasan', o.alasan, 'panjang'), o.bukti && isian(d, 'bukti', o.bukti, 'teks', { penuh: 1, contoh: 'https://drive.google.com/...' })), h('div', { class: 'baris' }, tombol(o.ya || 'Lanjutkan', async () => { await o.f(d); tutup(); gambar(); }, o.bahaya ? 'b' : 'u'), h('button', { type: 'button', onclick: tutup }, 'Tidak jadi'))); }
 async function salin(t) { try { await navigator.clipboard.writeText(t); kabar('Teks disalin'); } catch (e) { jendela('Salin teks ini', h('textarea', { style: 'min-height:260px', value: t })); $('lebar').querySelector('textarea').select(); } }
 
 /* ===== MASUK ===== */
 function layarMasuk(info) {
-  $('atas').hidden = true; document.body.classList.remove('ada', 'laci', 'menyunting'); $('layar').inert = false; gambar.hal = ''; if ($('lebar').open) tutup(); const o = { email: '', kode: '', id: '' }, k = h('div', { class: 'kartu', id: 'masuk' });
+  $('atas').hidden = true; document.body.classList.remove('ada', 'laci', 'menyunting'); $('layar').inert = false; gambar.hal = ''; if ($('lebar').open) tutup(); const o = { email: '', kode: '', id: '', lama: false }, k = h('div', { class: 'kartu', id: 'masuk' });
   const awal = () => k.replaceChildren(h('h1', {}, 'MERXIA'), h('p', { class: 'redup' }, 'Masuk dengan email yang sudah didaftarkan Pemilik. Kode dikirim ke email itu, tidak ada kata sandi.'), info ? h('div', { class: 'pesan' }, info) : '', isian(o, 'email', 'Email', 'email', { auto: 'email' }), h('div', { class: 'baris', style: 'margin-top:14px' }, tombol('Kirim kode', async () => { o.id = (await api('kode', { email: o.email })).id; lanjut(); google.script.run.api(JSON.stringify({ a: 'siapkan', d: { id: o.id } })); /* menyiapkan data selagi kode dicari di email */ }, 'u')));
-  const lanjut = () => { k.replaceChildren(h('h1', {}, 'Cek email Anda'), h('p', {}, 'Bila ' + o.email + ' terdaftar, kode 6 angka sudah dikirim. Berlaku 10 menit. Periksa juga folder Spam.'), isian(o, 'kode', 'Kode 6 angka', 'teks', { mode: 'numeric', auto: 'one-time-code', maks: 6 }), h('div', { class: 'baris', style: 'margin-top:14px' }, tombol('Masuk', async () => mulai(await api('masuk', { id: o.id, kode: o.kode })), 'u'), h('button', { type: 'button', onclick: awal }, 'Ganti email / minta kode lagi'))); k.querySelector('input').focus(); };
-  if (window.PB_LATIHAN) k.replaceChildren(h('h1', {}, 'MERXIA, mode latihan'), h('p', {}, 'Coba seluruh alur tanpa risiko. Hotel, harga, dan nama di sini fiktif, dan semua isian hilang saat halaman ditutup.'), info ? h('div', { class: 'pesan' }, info) : '', h('div', { class: 'baris' }, tombol('Masuk sebagai Pemilik', async () => mulai(await PB_LATIHAN('owner')), 'u'), tombol('Masuk sebagai Staf', async () => mulai(await PB_LATIHAN('staf')))));
+  const lanjut = () => { k.replaceChildren(h('h1', {}, 'Cek email Anda'), h('p', {}, 'Bila ' + o.email + ' terdaftar, kode 6 angka sudah dikirim. Berlaku 10 menit. Periksa juga folder Spam.'), isian(o, 'kode', 'Kode 6 angka', 'teks', { mode: 'numeric', auto: 'one-time-code', maks: 6 }), centang(o, 'lama', 'Tetap masuk di perangkat ini sampai 10 jam. Jangan dicentang di komputer bersama.'), h('div', { class: 'baris', style: 'margin-top:14px' }, tombol('Masuk', async () => { tg0.hidden = false; try { mulai(await api('masuk', { id: o.id, kode: o.kode }), o.lama); } finally { tg0.hidden = true; } }, 'u'), h('button', { type: 'button', onclick: awal }, 'Ganti email / minta kode lagi')), tg0); k.querySelector('input').focus(); }, tg0 = h('p', { class: 'redup kecil', role: 'status', hidden: true, style: 'margin:12px 0 0' }, 'Menyiapkan data. Biasanya 5 sampai 10 detik, sekali saja.');
+  tg0.hidden = true; if (window.PB_LATIHAN) k.replaceChildren(h('h1', {}, 'MERXIA, mode latihan'), h('p', {}, 'Coba seluruh alur tanpa risiko. Hotel, harga, dan nama di sini fiktif, dan semua isian hilang saat halaman ditutup.'), info ? h('div', { class: 'pesan' }, info) : '', h('div', { class: 'baris' }, tombol('Masuk sebagai Pemilik', async () => mulai(await PB_LATIHAN('owner')), 'u'), tombol('Masuk sebagai Staf', async () => mulai(await PB_LATIHAN('staf')))));
   else awal();
   k.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') k.querySelector('button.u')?.click(); };
   $('layar').replaceChildren(k);
 }
-function mulai(r) { simpanToken(r.token); M = r.muat; ED = null; EL = null; opsi = null; const t = mulai.tuju; mulai.tuju = null; pindah(...(t && bolehHal(t[0]) ? t : ['beranda'])); gambar(); }
+function mulai(r, lama) { simpanToken(r.token, lama); M = r.muat; ED = null; EL = null; opsi = null; const t = mulai.tuju; mulai.tuju = null; pindah(...(t && bolehHal(t[0]) ? t : ['beranda'])); gambar(); }
 
 /* ===== KERANGKA ===== */
 const MENU = [['', [['beranda', 'Beranda']]], ['Pekerjaan', [['permintaan', 'Permintaan'], ['paket', 'Paket hotel'], ['la', 'Paket LA'], ['penawaran', 'Penawaran'], ['pesanan', 'Pesanan']]], ['Keuangan', [['uang', 'Uang kita'], ['kantor', 'Belanja kantor'], ['tagihan', 'Harus dibayar'], ['bank', 'Cocokkan bank'], ['ramal', 'Perkiraan uang']]], ['Acuan', [['tarif', 'Cari tarif'], ['kurs', 'Kurs'], ['mitra', 'Travel & pemasok'], ['bantuan', 'Bantuan']]], ['Pemilik', [['periksa', 'Pemeriksa'], ['laporan', 'Laporan'], ['atur', 'Pengaturan']]]];
-const BAWAH = [['beranda', 'Beranda'], ['permintaan', 'Permintaan'], ['paket', 'Hotel'], ['la', 'Paket LA'], ['pesanan', 'Pesanan']];
+const BAWAH = () => [['beranda', 'Beranda'], ['permintaan', 'Permintaan'], ['la', 'Paket LA'], M.aku.keuangan ? ['kantor', 'Belanja'] : ['paket', 'Hotel']];
 const bolehHal = x => !!LAYAR[x] && (owner() || !['periksa', 'laporan', 'atur'].includes(x)) && (M.aku.keuangan || !['uang', 'kantor', 'tagihan', 'bank', 'ramal'].includes(x)), kotorKini = () => !!((ED && ED.kotor) || (EL && EL.kotor));
 function pindah(x, id) { ED = null; if (x !== 'la' || id !== (EL && EL.id)) EL = null; hal = x; dipilih = id || null; if (x === 'paket' && id && cari('paket', id).id) ED = bukaPaket(cari('paket', id)); }
 function ke(x, id) { laci(false); if (kotorKini()) return tanya('Perubahan belum disimpan', 'Bila pindah sekarang, perubahan pada paket ini hilang.', { ya: 'Buang perubahan', bahaya: 1, f: async () => pindah(x, id) }); pindah(x, id); gambar(); scrollTo(0, 0); }
@@ -2970,13 +3024,13 @@ function laci(y) { const b = document.body.classList; if (b.contains('laci') ===
 const RIW = (() => { try { return google.script.history; } catch (e) { return null; } })(); let dariRiwayat = false;
 function catatRiwayat(ganti) { if (!RIW) return; const s = { hal, id: dipilih || '' }, u = hal + (dipilih ? '/' + dipilih : ''); try { ganti ? RIW.replace(s, {}, u) : RIW.push(s, {}, u); } catch (e) {} }
 function dariAlamat(u) { const [x, id] = String(u || '').split('/'); return bolehHal(x) ? [x, id || null] : null; }
-function saatKembali(e) { if (!M) return; const s = e && e.state, d = ['foto', 'cari', 'ragu', 'lebar'].map($).find(x => x && x.open); if (d || document.body.classList.contains('laci')) { if (d) d.close(); laci(false); return catatRiwayat(); } const t = (s && s.hal && bolehHal(s.hal) ? [s.hal, s.id] : dariAlamat(e && e.location && e.location.hash)) || ['beranda']; if (kotorKini()) { catatRiwayat(); return ke(t[0], t[1]); } dariRiwayat = true; pindah(t[0], t[1]); gambar(); scrollTo(0, 0); }
+function saatKembali(e) { if (!M) return; const s = e && e.state, d = ['foto', 'cari', 'ragu', 'lebar'].map($).find(x => x && x.open); if (d || document.body.classList.contains('laci')) { if (d) d.id === 'lebar' ? cobaTutup() : d.close(); laci(false); return catatRiwayat(); } const t = (s && s.hal && bolehHal(s.hal) ? [s.hal, s.id] : dariAlamat(e && e.location && e.location.hash)) || ['beranda']; if (kotorKini()) { catatRiwayat(); return ke(t[0], t[1]); } dariRiwayat = true; pindah(t[0], t[1]); gambar(); scrollTo(0, 0); }
 try { RIW.setChangeHandler(saatKembali); } catch (e) {}
 function gambar() {
   if (!M) return; const y = scrollY, kunciHal = hal + '|' + dipilih + '|' + (ED ? ED.id : ''), diam = gambar.hal === kunciHal, L = $('layar'), F = document.activeElement, kf = diam && L.contains(F) && F.dataset.f, nf = kf ? [...L.querySelectorAll('[data-f]')].filter(e => e.dataset.f === kf).indexOf(F) : -1;
   if (!diam && !dariRiwayat) catatRiwayat(!gambar.hal); dariRiwayat = false; gambar.hal = kunciHal; $('atas').hidden = false; $('usaha').textContent = $('usaha2').textContent = M.atur.usaha; $('siapa').textContent = M.aku.nama + ' (' + (owner() ? 'Pemilik' : 'Staf') + ')'; if (!window.PB_LATIHAN) { const j = M.atur.jeda, u = M.atur.mode !== 'NYATA'; $('latihan').hidden = !j && !u; $('latihan').textContent = j ? 'USAHA DIJEDA PEMILIK: ' + j : 'UJI COBA: semua yang dicatat di sini bukan transaksi sungguhan.'; }
   const jml = { permintaan: M.permintaan.filter(r => r.status === 'TERBUKA').length, penawaran: M.penawaran.filter(p => ['MENUNGGU OWNER', 'DISETUJUI', 'TERKIRIM'].includes(p.kini)).length, pesanan: M.pesanan.filter(s => s.status === 'BERJALAN').length, la: M.la.filter(x => ['MENUNGGU OWNER', 'DISETUJUI', 'TERKIRIM', 'BERJALAN'].includes(x.kini)).length, tagihan: M.uang ? M.uang.tagihan.filter(t => t.sisa).length : 0, bank: M.uang ? M.uang.cocok.baris.length : 0, kantor: M.uang && M.uang.kantor.kecil ? M.uang.kantor.minta.filter(m => m.status === 'MENUNGGU').length : 0 }, tb = (m, n) => h('button', { type: 'button', class: hal === m[0] ? 'on' : '', 'aria-current': hal === m[0] ? 'page' : null, onclick: () => ke(m[0]) }, ik(m[0]), m[1], n && jml[m[0]] > 0 && h('span', { class: 'jml', title: 'Belum selesai' }, jml[m[0]]));
-  $('menu').replaceChildren(...MENU.filter(g => (g[0] !== 'Pemilik' || owner()) && (g[0] !== 'Keuangan' || M.aku.keuangan)).flatMap(g => [g[0] && h('h2', {}, g[0]), ...g[1].map(m => tb(m, 1))]).filter(Boolean)); $('bawah').replaceChildren(...BAWAH.map(m => tb(m)));
+  $('menu').replaceChildren(...MENU.filter(g => (g[0] !== 'Pemilik' || owner()) && (g[0] !== 'Keuangan' || M.aku.keuangan)).flatMap(g => [g[0] && h('h2', {}, g[0]), ...g[1].map(m => tb(m, 1))]).filter(Boolean)); { const B = BAWAH(); $('bawah').replaceChildren(...B.map(m => tb(m)), h('button', { type: 'button', class: B.some(m => m[0] === hal) ? '' : 'on', 'aria-label': 'Buka semua menu', onclick: () => laci(true) }, ik('menu'), 'Menu')); }
   L.replaceChildren(...[LAYAR[hal]()].flat(9).filter(Boolean)); document.body.classList.add('ada'); document.body.classList.toggle('menyunting', !!L.querySelector('.panel'));
   if (kf) { const e = [...L.querySelectorAll('[data-f]')].filter(z => z.dataset.f === kf)[nf]; if (e) e.focus({ preventScroll: true }); }
   if (diam) scrollTo(0, y); // tetap di tempat setelah menyimpan
@@ -2996,7 +3050,14 @@ function cariCepat() {
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cariCepat(); } else if (e.key === 'Escape') laci(false); });
 
 const kapan = x => { const j = (Date.parse(x + ':00+07:00') - Date.now()) / 3600000; return j < 0 ? 'lewat ' + (j > -48 ? Math.ceil(-j) + ' jam' : Math.round(-j / 24) + ' hari') : j < 48 ? Math.floor(j) + ' jam lagi' : Math.round(j / 24) + ' hari lagi'; };
-const antrean = (kunci, l) => daftar(kunci, l, [['Permintaan', r => [h('b', {}, cari('travel', r.travel_id).nama), h('div', { class: 'redup kecil' }, r.nomor + ', ' + rp(r.jamaah) + ' jamaah, masuk ' + tg(r.masuk) + (owner() ? ', ' + (cari('pengguna', r.petugas).nama || '-') : ''))], r => cari('travel', r.travel_id).nama || ''], ['Batas menjawab', r => h('span', { class: r.terlambat ? 'minus' : '' }, tg(r.batas_jawab), r.status === 'TERBUKA' && h('div', {}, h('span', { class: 'cap ' + (r.terlambat ? 'm' : Date.parse(r.batas_jawab + ':00+07:00') - Date.now() < 48 * 3600000 ? 'e' : '') }, kapan(r.batas_jawab)))), r => r.batas_jawab], ['Tahap', r => r.tahap === r.status ? cap(r.status) : r.tahap], ['Yang perlu dilakukan', r => r.saran || r.kategori || '']], { teks: r => cari('travel', r.travel_id).nama + ' ' + r.nomor + ' ' + r.tahap + ' ' + r.catatan + ' ' + tg(r.masuk), buka: r => ke('permintaan', r.id) });
+/* Saran langkah berikutnya menjadi tombol yang membuka tempat mengerjakannya. */
+function langkahMinta(r) {
+  const s = r.saran; if (r.status !== 'TERBUKA' || !s) return null; const P = M.paket.filter(p => p.permintaan_id === r.id), L = M.la.filter(x => x.permintaan_id === r.id && x.status !== 'DITOLAK'), N = M.penawaran.filter(n => P.some(p => p.id === n.paket_id)), ak = (l, k) => l.filter(x => x.kini === k).pop(), nama = /^Pemilik /.test(s) ? (owner() ? s.replace('Pemilik memeriksa', 'Periksa') : 'Lihat') : s;
+  if (s === 'Selesaikan masalah travel') return [nama, () => ke('mitra')]; if (s === 'Alihkan ke petugas lain') return [nama, () => { ke('permintaan', r.id); formPermintaan(r); }]; if (s === 'Susun paket') return [nama, () => paketBaru(r)];
+  const st = { 'Hubungi travel': 'TERKIRIM', 'Kirim paket LA ke travel': 'DISETUJUI', 'Pemilik memeriksa paket LA': 'MENUNGGU OWNER', 'Kirim penawaran ke travel': 'DISETUJUI', 'Pemilik memeriksa penawaran': 'MENUNGGU OWNER' }[s], a = st && !/penawaran/.test(s) && ak(L, st), n = st && ak(N, st); if (a) return [nama, () => ke('la', a.id)]; if (n) return [nama, () => ke('penawaran', n.id)];
+  if (s === 'Lengkapi harga komponen' && L.length) return [nama, () => ke('la', L[L.length - 1].id)]; return P.length ? [nama, () => ke('paket', P[P.length - 1].id)] : null;
+}
+const antrean = (kunci, l) => daftar(kunci, l, [['Permintaan', r => [h('b', {}, cari('travel', r.travel_id).nama), h('div', { class: 'redup kecil' }, r.nomor + ', ' + rp(r.jamaah) + ' jamaah, masuk ' + tg(r.masuk) + (owner() ? ', ' + (cari('pengguna', r.petugas).nama || '-') : ''))], r => cari('travel', r.travel_id).nama || ''], ['Batas menjawab', r => h('span', { class: r.terlambat ? 'minus' : '' }, tg(r.batas_jawab), r.status === 'TERBUKA' && h('div', {}, h('span', { class: 'cap ' + (r.terlambat ? 'm' : Date.parse(r.batas_jawab + ':00+07:00') - Date.now() < 48 * 3600000 ? 'e' : '') }, kapan(r.batas_jawab)))), r => r.batas_jawab], ['Tahap', r => r.tahap === r.status ? cap(r.status) : r.tahap], ['Yang perlu dilakukan', r => { const a = langkahMinta(r); return a ? h('button', { type: 'button', class: r.terlambat ? 'u' : '', onclick: a[1] }, a[0]) : r.saran || r.kategori || ''; }]], { teks: r => cari('travel', r.travel_id).nama + ' ' + r.nomor + ' ' + r.tahap + ' ' + r.catatan + ' ' + tg(r.masuk), buka: r => ke('permintaan', r.id) });
 /* Tombol di tugas langsung membuka pekerjaannya, bukan hanya halamannya. */
 function aksiTugas(x) {
   const t = x.teks, U = M.uang, lalu = (h0, f) => () => { ke(h0); if (!kotorKini()) f(); };
@@ -3033,10 +3094,10 @@ function formPermintaan(x) {
 LAYAR.permintaan = () => {
   const x = dipilih && M.permintaan.find(r => r.id === dipilih);
   if (!x) { const buka = M.permintaan.filter(r => r.status === 'TERBUKA'), tutupL = M.permintaan.filter(r => r.status !== 'TERBUKA').reverse(); return [judul('Permintaan travel', 'Urut dari batas menjawab yang paling dekat.', tombol('Catat permintaan', async () => formPermintaan(), 'u')), h('section', { class: 'kartu' }, buka.length ? antrean('buka', buka) : kosong('Belum ada permintaan terbuka.')), tutupL.length > 0 && h('section', { class: 'kartu' }, h('h2', {}, 'Sudah ditutup'), antrean('tutup', tutupL))].filter(Boolean); }
-  const ps = M.paket.filter(p => p.permintaan_id === x.id), buka = x.status === 'TERBUKA', tr = cari('travel', x.travel_id);
+  const LK = langkahMinta(x), ps = M.paket.filter(p => p.permintaan_id === x.id), buka = x.status === 'TERBUKA', tr = cari('travel', x.travel_id);
   return [judul(x.nomor, tr.nama + ', ' + rp(x.jamaah) + ' jamaah', kembali('permintaan', 'Semua permintaan')),
     h('section', { class: 'kartu' }, buka && alur(['Susun paket', 'Harga pemasok', 'Penawaran', 'Jawaban travel'], /jawaban travel/.test(x.tahap) ? 3 : x.tahap === 'Harga lengkap' || x.tahap === 'Siap dikirim' || (x.tahap === 'Menunggu Pemilik' && !/harga/.test(x.saran)) ? 2 : /harga pemasok|Menunggu Pemilik/.test(x.tahap) ? 1 : 0), h('div', { class: 'baris antara' }, h('h2', { style: 'margin:0' }, x.saran || x.tahap), cap(x.status)), h('p', { class: x.terlambat ? 'minus' : 'redup', style: 'margin-top:6px' }, buka ? 'Jawab sebelum ' + tg(x.batas_jawab) + ' WIB (' + kapan(x.batas_jawab) + ')' : x.kategori ? x.kategori + ': ' + x.alasan : ''), angka(['Masuk', tg(x.masuk)], ['Malam di hotel', rp(x.malam)], ['Makan', x.makan], x.anggaran > 0 && ['Anggaran', mu(x.anggaran, x.anggaran_mata)], ['Penanggung jawab travel', tr.pic], ['Telepon / email', tr.kontak]), x.catatan && h('p', { style: 'white-space:pre-line' }, x.catatan),
-      h('div', { class: 'baris' }, buka && h('button', { class: ps.length ? '' : 'u', onclick: () => paketBaru(x) }, ps.length ? 'Tambah pilihan paket' : 'Susun paket'), buka && h('button', { onclick: () => laBaru(x) }, 'Susun paket LA'), buka && h('button', { onclick: () => formPermintaan(x) }, 'Ubah'), buka && owner() && h('button', { class: 'b', onclick: () => tanyaAlasan('Tutup sebagai tidak jadi?', 'Penawaran yang masih aktif ikut dibatalkan.', 'Tutup permintaan', d => api('tutupPermintaan', { id: x.id, rev: x.rev, ...d })) }, 'Tidak jadi'), x.status === 'TIDAK JADI' && owner() && tombol('Buka lagi', async () => { await api('tutupPermintaan', { id: x.id, rev: x.rev, buka: true }); gambar(); }))),
+      h('div', { class: 'baris' }, buka && ps.length > 0 && LK && h('button', { type: 'button', class: 'u', onclick: LK[1] }, LK[0]), buka && !ps.length && LK && !/^Susun paket$/.test(LK[0]) && h('button', { type: 'button', class: 'u', onclick: LK[1] }, LK[0]), buka && h('button', { class: ps.length || (LK && LK[0] !== 'Susun paket') ? '' : 'u', onclick: () => paketBaru(x) }, ps.length ? 'Tambah pilihan paket' : 'Susun paket'), buka && h('button', { onclick: () => laBaru(x) }, 'Susun paket LA'), buka && h('button', { onclick: () => formPermintaan(x) }, 'Ubah'), buka && owner() && h('button', { class: 'b', onclick: () => tanyaAlasan('Tutup sebagai tidak jadi?', 'Penawaran yang masih aktif ikut dibatalkan.', 'Tutup permintaan', d => api('tutupPermintaan', { id: x.id, rev: x.rev, ...d })) }, 'Tidak jadi'), x.status === 'TIDAK JADI' && owner() && tombol('Buka lagi', async () => { await api('tutupPermintaan', { id: x.id, rev: x.rev, buka: true }); gambar(); }))),
     h('section', { class: 'kartu' }, h('h2', {}, 'Pilihan paket'), ps.length ? tabel(['Paket', 'Hotel', '>Jasa', '>'], ps.map(p => [h('b', {}, p.isi.nama), [...new Set(daftarHotel(p).map(y => y.hotel))].join(', ') || 'Belum dipilih', p.perkiraan.total ? sar(p.perkiraan.total.jasa) : '-', h('button', { onclick: () => ke('paket', p.id) }, 'Buka')])) : kosong('Belum ada paket. Tanggal, jamaah, dan travel akan terisi otomatis.'))];
 };
 function tanyaAlasan(jd, teks, ya, f, tambahan, m) { const d = { kategori: '', alasan: '', biaya_batal: 0 }; jendela(jd, h('p', {}, teks), h('div', { class: 'kisi' }, isian(d, 'kategori', 'Alasan', [['', 'Pilih']].concat(M.alasan.map(a => [a, a]))), tambahan && isian(d, 'biaya_batal', 'Jasa yang tetap ditagih (' + m + ')', 'angka'), isian(d, 'alasan', tambahan ? 'Penjelasan dan dasar kontraknya' : 'Penjelasan', 'panjang')), h('div', { class: 'baris' }, tombol(ya, async () => { await f({ ...d, biaya_batal: d.biaya_batal || 0 }); tutup(); gambar(); }, 'b'), h('button', { type: 'button', onclick: tutup }, 'Tidak jadi'))); }
@@ -3210,7 +3271,7 @@ LAYAR.kurs = () => {
   const K = M.kurs, A = M.atur, out = h('div'), periksa = M.kurs_semua.filter(k => k.status === 'PERLU DIPERIKSA');
   const g = () => { const n = KK.jumlah || 0, T = K && { IDR: K.IDR * (1 + A.bufer_idr / 100), USD: K.USD / (1 + A.bufer_usd / 100) }; out.replaceChildren(K ? angka(...MATA.filter(m => m[0] !== KK.mata).map(m => [m[1], mu(tukar(n, KK.mata, m[0], K), m[0])]), KK.mata === 'SAR' && A.bufer_idr > 0 && ['Rupiah untuk penagihan, dengan cadangan ' + rp(A.bufer_idr) + '%', mu(tukar(n, 'SAR', 'IDR', T), 'IDR')], KK.mata === 'SAR' && A.bufer_usd > 0 && ['Dolar untuk penagihan, dengan cadangan ' + rp(A.bufer_usd) + '%', mu(tukar(n, 'SAR', 'USD', T), 'USD')]) : kosong('Belum ada kurs.')); };
   g();
-  const manual = () => { const d = { id: idBaru(), IDR: null, USD: K ? K.USD : 3.75, sumber: '', bukti: '' }; jendela('Isi kurs bank', h('p', {}, 'Pakai kurs jual bank bila Anda membeli riyal. Kurs ini berlaku untuk penawaran baru; penawaran lama tidak berubah.'), h('div', { class: 'kisi' }, isian(d, 'IDR', 'Rupiah untuk 1 SAR', 'angka'), isian(d, 'USD', 'SAR untuk 1 dolar', 'angka'), isian(d, 'sumber', 'Bank atau sumber', 'teks', { contoh: 'Kurs jual bank, 22 Des 10.00' }), isian(d, 'bukti', 'Tautan bukti, bila ada', 'teks')), h('div', { class: 'baris' }, tombol('Simpan kurs', async () => { await api('kursManual', d); tutup(); gambar(); kabar('Kurs tersimpan'); }, 'u'))); };
+  const manual = () => { const d = { id: idBaru(), IDR: null, USD: K ? K.USD : 3.75, sumber: '', bukti: '' }; jendela('Isi kurs bank', h('p', {}, 'Pakai kurs jual bank bila Anda membeli riyal. Kurs ini berlaku untuk penawaran baru; penawaran lama tidak berubah.'), h('div', { class: 'kisi' }, isian(d, 'IDR', 'Rupiah untuk 1 SAR', 'angka', { kurs: 1 }), isian(d, 'USD', 'SAR untuk 1 dolar', 'angka', { kecil: 1 }), isian(d, 'sumber', 'Bank atau sumber', 'teks', { contoh: 'Kurs jual bank, 22 Des 10.00' }), isian(d, 'bukti', 'Tautan bukti, bila ada', 'teks')), h('div', { class: 'baris' }, tombol('Simpan kurs', async () => { await api('kursManual', d); tutup(); gambar(); kabar('Kurs tersimpan'); }, 'u'))); };
   return [judul('Kurs', K ? (K.basi ? 'Terlalu lama, perbarui: ' : 'Terakhir ') + tg(K.tanggal) + ', ' + (K.cara === 'MANUAL' ? K.sumber : 'otomatis') : 'Belum ada kurs.', owner() && tombol('Perbarui sekarang', async () => { const r = await api('kursOtomatis'); gambar(); kabar(r.status === 'SAH' ? 'Kurs diperbarui' : 'Kurs mencurigakan, periksa dulu'); }, 'u'), owner() && h('button', { onclick: manual }, 'Isi kurs bank')),
     periksa.length > 0 && h('section', { class: 'kartu' }, h('h2', {}, 'Kurs yang ditahan'), periksa.map(k => h('div', { class: 'tugas' }, h('div', {}, h('b', {}, tg(k.tanggal) + ': Rp ' + rp(k.IDR)), h('div', { class: 'minus kecil' }, k.masalah)), owner() && h('div', { class: 'baris' }, tombol('Benar, pakai', async () => { await api('kursPutus', { id: k.id, rev: k.rev, sah: true }); gambar(); }), tombol('Tolak', async () => { await api('kursPutus', { id: k.id, rev: k.rev, sah: false }); gambar(); }, 'b'))))),
     h('section', { class: 'kartu' }, h('h2', {}, 'Penghitung'), K && angka(['1 SAR', 'Rp ' + rp(K.IDR)], ['1 dolar', rp(K.USD) + ' SAR'], ['1 dolar', 'Rp ' + rp(Math.round(K.USD * K.IDR))]), h('div', { class: 'kisi' }, isian(KK, 'jumlah', 'Jumlah', 'angka', { ubah: g, uang: () => KK.mata }), isian(KK, 'mata', 'Mata uang', MATA, { ubah: g })), out, h('p', { class: 'redup kecil', style: 'margin:0' }, 'Kurs acuan diperbarui setiap pagi dan dibandingkan dengan sumber kedua. Kurs bank saat transfer biasanya berbeda. ', h('a', { href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener noreferrer' }, 'Rates By Exchange Rate API'))),
@@ -3334,7 +3395,7 @@ function laEditor() {
     isiK.append(h('div', { class: 'kisi' }, [isian(k, 'nama', 'Nama', 'teks', { ubah: kt, wajib: 1 }), isian(k, 'harga', 'Harga', 'angka', { ubah: kt, uang: () => k.mata }), isian(k, 'mata', 'Mata uang', MATA, { ubah: seg }), isian(k, 'satuan', 'Satuan', SATUAN, { ubah: () => { if (k.satuan !== 'ORANG' && k.tl === 'PEMASOK') k.tl = 'DITANGGUNG'; seg(); } }),
       k.satuan === 'KAMAR_MALAM' && isian(k, 'kamar', 'Kamar', 'angka', { ubah: kt, wajib: 1 }), k.satuan === 'KAMAR_MALAM' && isian(k, 'malam', 'Malam', 'angka', { ubah: kt, wajib: 1 })].filter(Boolean)),
       (() => { const e = centang(k, 'pasti', 'Harga sudah dikonfirmasi pemasok secara tertulis'); e.querySelector('input').addEventListener('change', () => { kt(); if (k.pasti) isiK.querySelector('details').open = true; }); return e; })(), h('details', { class: 'lagi', open: k.pasti || EL.lagi && EL.lagi.has(k.id) || null, ontoggle: e => { const L = EL && (EL.lagi || (EL.lagi = new Set())); if (L) e.currentTarget.open ? L.add(k.id) : L.delete(k.id); } }, h('summary', {}, 'Rincian lain', h('small', {}, 'pemasok, bukti, batas bayar, TL')), h('div', { class: 'kisi', style: 'margin-top:8px' }, isian(k, 'jenis', 'Jenis', M.pilihan_la.jenis, { ubah: seg }), isian(k, 'tl', 'Untuk TL', TLS.filter(t => k.satuan === 'ORANG' || t[0] !== 'PEMASOK'), { ubah: kt }), isian(k, 'batas_bayar', 'Batas bayar pemasok', 'tanggal', { ubah: kt }), isian(k, 'pemasok', 'Nama pemasok (tidak dicetak)', 'teks', { ubah: kt }), isian(k, 'bukti', 'Tautan bukti harga', 'teks', { ubah: kt, contoh: 'https://drive.google.com/...' }), isian(k, 'berlaku', 'Harga berlaku sampai', 'tanggal', { ubah: kt }))),
-      h('div', { class: 'baris' }, i < I.komponen.length - 1 && h('button', { type: 'button', onclick: () => { buka(false); const n = kepala.parentNode.nextElementSibling; n.querySelector('.isiK').buka(); n.querySelector('.isiK input[type=number]').focus(); } }, 'Komponen berikutnya'), k.jenis === 'Hotel' && h('button', { type: 'button', class: 't', onclick: () => laKatalog(k) }, 'Ambil perkiraan dari katalog'), h('button', { type: 'button', class: 't', style: 'color:var(--merah)', onclick: () => { I.komponen.splice(i, 1); seg(); } }, 'Hapus')));
+      h('div', { class: 'baris' }, i < I.komponen.length - 1 && h('button', { type: 'button', onclick: () => { buka(false); const n = kepala.parentNode.nextElementSibling; n.querySelector('.isiK').buka(); n.querySelector('.isiK input.nomor').focus(); } }, 'Komponen berikutnya'), k.jenis === 'Hotel' && h('button', { type: 'button', class: 't', onclick: () => laKatalog(k) }, 'Ambil perkiraan dari katalog'), h('button', { type: 'button', class: 't', style: 'color:var(--merah)', onclick: () => { I.komponen.splice(i, 1); seg(); } }, 'Hapus')));
     return h('div', { class: 'komp' }, kepala, isiK);
   });
   const tambah = j => { const k = kompBaru(j, { Tiket: 'Tiket pesawat PP', Hotel: 'Hotel', Visa: 'Visa umroh' }[j] || (j === 'Lainnya' ? '' : j), j === 'Hotel' ? { mata: 'SAR', satuan: 'KAMAR_MALAM' } : j === 'Visa' ? { mata: 'USD' } : {}); I.komponen.push(k); B.clear(); B.add(k.id); seg(); $('isi-' + k.id).querySelector('input').focus(); };
@@ -3489,7 +3550,7 @@ function susulFoto(x) { const d = { bukti: '' }; jendela('Tambahkan foto nota', 
 /* Belanja kecil: mulai dari foto nota, sisanya dicoba diisikan. */
 function formBelanja() {
   const r = M.uang.rekening.find(x => x.id === M.uang.kantor.kecil), d = { id: idBaru(), jenis: 'BIAYA', rekening_id: r.id, tanggal: M.hari_ini, jumlah: null, golongan: '', penerima: '', nomor: '', bukti: '', catatan: '', tanpa_nota: false }, w = h('div', { class: 'kisi' }), akhir = h('p', { class: 'pesan', style: 'background:var(--lapis);color:var(--tinta)', 'aria-live': 'polite' }), info = h('div', { 'aria-live': 'polite' });
-  const hit = () => { akhir.hidden = !d.jumlah; const a = M.uang.kantor.anggaran.find(x => x.golongan === d.golongan); akhir.textContent = 'Sisa uang menjadi ' + idrK(Math.round((r.saldo - (d.jumlah || 0)) * 100) / 100) + '.' + (a && a.batas !== null && d.tanggal.slice(0, 7) === M.hari_ini.slice(0, 7) ? (z => z < 0 ? ' Anggaran ' + d.golongan + ' terlewati ' + idrK(-z) + '.' : ' Sisa anggaran ' + d.golongan + ' ' + idrK(z) + '.')(a.batas - a.pakai - (d.jumlah || 0)) : ''); };
+  const hit = () => { akhir.hidden = !d.jumlah; const a = M.uang.kantor.anggaran.find(x => x.golongan === d.golongan); const ss = Math.round((r.saldo - (d.jumlah || 0)) * 100) / 100; akhir.className = 'pesan' + (ss < 0 ? ' m' : ''); akhir.style.cssText = ss < 0 ? '' : 'background:var(--lapis);color:var(--tinta)'; akhir.textContent = (ss < 0 ? 'Uangnya tidak cukup, kurang ' + idrK(-ss) : 'Sisa uang menjadi ' + idrK(ss)) + '.' + (a && a.batas !== null && d.tanggal.slice(0, 7) === M.hari_ini.slice(0, 7) ? (z => z < 0 ? ' Anggaran ' + d.golongan + ' terlewati ' + idrK(-z) + '.' : ' Sisa anggaran ' + d.golongan + ' ' + idrK(z) + '.')(a.batas - a.pakai - (d.jumlah || 0)) : ''); };
   const baca = async k => { info.replaceChildren(h('div', { class: 'pesan', style: 'background:var(--lapis);color:var(--tinta)' }, 'Membaca nota... Pertama kali perlu mengunduh sekitar 5 MB. Anda boleh mengisi sendiri sambil menunggu.')); try { const n = uraiNota(await bacaTeks(k)), isi = []; if (n.jumlah && !d.jumlah) { d.jumlah = n.jumlah; isi.push('jumlah'); } if (n.tanggal && n.tanggal <= M.hari_ini && d.tanggal === M.hari_ini) { d.tanggal = n.tanggal; isi.push('tanggal'); } if (n.toko && !d.penerima) { d.penerima = n.toko; isi.push('nama toko'); } if (n.golongan && !d.golongan) { d.golongan = n.golongan; isi.push('jenis belanja'); } g(); info.replaceChildren(h('div', { class: 'pesan' }, isi.length ? 'Terisi dari foto: ' + isi.join(', ') + '. Bacaan bisa salah, cocokkan dengan notanya.' : 'Tulisannya tidak terbaca jelas. Isi sendiri dari notanya.')); } catch (e) { info.replaceChildren(h('div', { class: 'pesan' }, 'Pembaca nota tidak bisa dipakai di perangkat ini. Isi sendiri dari notanya.')); } };
   const f = isian(d, 'bukti', 'Foto nota', 'teks', { dibaca: baca, ubah: () => {} });
   const g = () => { w.replaceChildren(f, isian(d, 'jumlah', 'Jumlah', 'angka', { wajib: 1, uang: () => 'IDR', ubah: hit }), isian(d, 'golongan', 'Untuk apa', [['', 'Pilih']].concat(KECIL.filter(x => M.uang.golongan.includes(x)), [['', '──────']], M.uang.golongan.filter(x => !KECIL.includes(x))), { wajib: 1, ubah: hit }), isian(d, 'penerima', 'Beli di mana', 'teks', { wajib: 1 }), isian(d, 'tanggal', 'Tanggal', 'tanggal', { wajib: 1, max: M.hari_ini, ubah: hit }), isian(d, 'nomor', 'Nomor nota, bila ada', 'teks'), isian(d, 'catatan', 'Catatan', 'teks')); hit(); }; g();
@@ -3657,7 +3718,12 @@ if (window.PB_LATIHAN) { $('latihan').hidden = false; $('latihan').textContent =
 $('bukaMenu').append(ik('menu')); $('cariP').append(ik('tarif')); $('cariD').prepend(ik('tarif')); $('pintas').textContent = /Mac/.test(navigator.platform) ? '\u2318K' : 'Ctrl K'; $('bukaMenu').onclick = () => laci(true); $('tirai').onclick = () => laci(false); $('cariP').onclick = $('cariD').onclick = cariCepat;
 LEBAR.addEventListener('change', () => { const d = document.querySelector('.panel details'); if (d) d.open = LEBAR.matches; });
 try { google.script.url.getLocation(l => { const [x, id] = String(l.hash || '').split('/'); if (x === 'cekfoto') return void setTimeout(cekFoto, 800); if (LAYAR[x] && x !== 'beranda') { if (M) { if (hal === 'beranda' && bolehHal(x)) ke(x, id); } else mulai.tuju = [x, id]; } }); } catch (e) {}
-(() => { let t = ''; try { t = sessionStorage.getItem('pb') || ''; } catch (e) {} if (!t || window.PB_LATIHAN) return layarMasuk(); token = t; $('layar').replaceChildren(h('p', { class: 'redup', style: 'text-align:center;margin-top:20vh' }, 'Membuka...')); api('muat').then(r => { M = r; const u = mulai.tuju; mulai.tuju = null; if (u && bolehHal(u[0])) pindah(u[0], u[1]); gambar(); }).catch(() => { simpanToken(''); layarMasuk(); }); })();
+/* Kerangka halaman tampil dulu selagi data dibaca. Bila sinyal putus, orangnya tidak dikeluarkan. */
+function bukaLagi() {
+  $('layar').replaceChildren(h('div', { class: 'tunggu', role: 'status' }, h('p', { class: 'redup' }, 'Menyiapkan data. Biasanya 5 sampai 10 detik.'), h('i', {}), h('i', {}), h('i', {})));
+  api('muat').then(r => { M = r; const u = mulai.tuju; mulai.tuju = null; if (u && bolehHal(u[0])) pindah(u[0], u[1]); gambar(); }).catch(e => { if (e.keluar) { simpanToken(''); return layarMasuk(e.message); } $('layar').replaceChildren(h('div', { class: 'kartu', id: 'masuk' }, h('h1', {}, 'Belum tersambung'), h('p', { class: 'redup' }, 'Data tidak bisa dibaca. Periksa sinyal, lalu coba lagi. Anda masih masuk.'), h('div', { class: 'baris' }, h('button', { type: 'button', class: 'u', onclick: bukaLagi }, 'Coba lagi'), h('button', { type: 'button', onclick: () => { simpanToken(''); layarMasuk(); } }, 'Masuk ulang')))); });
+}
+(() => { const t = tokenAda(); if (!t || window.PB_LATIHAN) return layarMasuk(); token = t; bukaLagi(); })();
 </script>
 </body>
 </html>
