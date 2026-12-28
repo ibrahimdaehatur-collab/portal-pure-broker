@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MAZAYA · Latihan RC04</title>
+<title>MAZAYA · Latihan RC05</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <style>
@@ -3600,7 +3600,7 @@ function layarMasuk(info) {
   $('atas').hidden = true; document.body.classList.remove('ada', 'laci', 'menyunting'); $('layar').inert = false; gambar.hal = ''; if ($('lebar').open) tutup(); const o = { email: '', kode: '', id: '', lama: false }, k = h('div', { class: 'kartu', id: 'masuk' });
   const awal = () => k.replaceChildren(h('h1', {}, 'MAZAYA · Portal kerja'), h('p', { class: 'redup' }, 'Masuk dengan email yang sudah didaftarkan Pemilik. Kode dikirim ke email itu, tidak ada kata sandi.'), info ? h('div', { class: 'pesan' }, info) : '', isian(o, 'email', 'Email', 'email', { auto: 'email' }), h('div', { class: 'baris', style: 'margin-top:14px' }, tombol('Kirim kode', async () => { o.id = (await api('kode', { email: o.email })).id; lanjut(); google.script.run.api(JSON.stringify({ a: 'siapkan', d: { id: o.id } })); /* menyiapkan data selagi kode dicari di email */ }, 'u')));
   const lanjut = () => { k.replaceChildren(h('h1', {}, 'Cek email Anda'), h('p', {}, 'Bila ' + o.email + ' terdaftar, kode 6 angka sudah dikirim. Berlaku 10 menit. Periksa juga folder Spam.'), isian(o, 'kode', 'Kode 6 angka', 'teks', { mode: 'numeric', auto: 'one-time-code', maks: 6 }), centang(o, 'lama', 'Tetap masuk di perangkat ini sampai 10 jam. Jangan dicentang di komputer bersama.'), h('div', { class: 'baris', style: 'margin-top:14px' }, tombol('Masuk', async () => { tg0.hidden = false; try { mulai(await api('masuk', { id: o.id, kode: o.kode }), o.lama); } finally { tg0.hidden = true; } }, 'u'), h('button', { type: 'button', onclick: awal }, 'Ganti email / minta kode lagi')), tg0); k.querySelector('input').focus(); }, tg0 = h('p', { class: 'redup kecil', role: 'status', hidden: true, style: 'margin:12px 0 0' }, 'Menyiapkan data. Biasanya 5 sampai 10 detik, sekali saja.');
-  tg0.hidden = true; if (window.PB_LATIHAN) k.replaceChildren(h('h1', {}, 'MAZAYA · Latihan RC04'), h('p', {}, 'Gunakan data fiktif. Pilih Staf untuk mencoba Pesan masuk dan Pantau pekerjaan. Muat ulang untuk memulai lagi. Isian tidak berpindah antarperangkat.'), info ? h('div', { class: 'pesan' }, info) : '', h('div', { class: 'baris' }, tombol('Masuk sebagai Pemilik', async () => mulai(await PB_LATIHAN('owner')), 'u'), tombol('Masuk sebagai Staf', async () => mulai(await PB_LATIHAN('staf'))), tombol('Masuk sebagai Staf biasa', async () => mulai(await PB_LATIHAN('rama'))), tombol('Masuk sebagai Petugas kantor', async () => mulai(await PB_LATIHAN('kantor')))));
+  tg0.hidden = true; if (window.PB_LATIHAN) k.replaceChildren(h('h1', {}, 'MAZAYA · Latihan RC05'), h('p',{},'Latihan tim memakai ruang bersama dengan kode pengawas dan staf. Gunakan tugas fiktif.'),h('a',{href:'https://script.google.com/macros/s/AKfycbxAdqQxs2b4CzprrA9lIhNU5KapLr55DSX8G-H3P2VjnbVbAI8FUy0NIH_TpKUbTZMhwA/exec',target:'_blank',rel:'noopener',style:'display:block;padding:12px;background:#222;color:white;text-align:center;border-radius:6px'},'Buka latihan tim'),h('h2',{},'Latihan mandiri'),h('p',{},'Pilih peran untuk simulasi di perangkat ini. Isian hilang saat dimuat ulang.'), info ? h('div', { class: 'pesan' }, info) : '', h('div', { class: 'baris' }, tombol('Masuk sebagai Pemilik', async () => mulai(await PB_LATIHAN('owner')), 'u'), tombol('Masuk sebagai Staf', async () => mulai(await PB_LATIHAN('staf'))), tombol('Masuk sebagai Staf biasa', async () => mulai(await PB_LATIHAN('rama'))), tombol('Masuk sebagai Petugas kantor', async () => mulai(await PB_LATIHAN('kantor')))));
   else awal();
   k.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') k.querySelector('button.u')?.click(); };
   $('layar').replaceChildren(k);
@@ -4610,7 +4610,7 @@ LAYAR.atur = () => {
 /* ===== MULAI ===== */
 $('keluar').onclick = () => { api('keluar').catch(() => {}); M = null; ED = null; simpanToken(''); layarMasuk(); };
 window.addEventListener('beforeunload', e => { if ((ED && ED.kotor) || (EL && EL.kotor)) e.preventDefault(); });
-if (window.PB_LATIHAN) { $('latihan').hidden = false; $('latihan').textContent = 'LATIHAN RC04 · Data fiktif · Muat ulang untuk mengulang'; }
+if (window.PB_LATIHAN) { $('latihan').hidden = false; $('latihan').textContent = 'MANDIRI RC05 · Data fiktif · Muat ulang untuk mengulang'; }
 $('bukaMenu').append(ik('menu')); $('cariP').append(ik('tarif')); $('cariD').prepend(ik('tarif')); $('pintas').textContent = /Mac/.test(navigator.platform) ? '\u2318K' : 'Ctrl K'; $('bukaMenu').onclick = () => laci(true); $('tirai').onclick = () => laci(false); $('cariP').onclick = $('cariD').onclick = cariCepat;
 LEBAR.addEventListener('change', () => { const d = document.querySelector('.panel details'); if (d) d.open = LEBAR.matches; });
 try { google.script.url.getLocation(l => { const [x, id] = String(l.hash || '').split('/'); if (x === 'cekfoto') return void setTimeout(cekFoto, 800); if (LAYAR[x] && x !== 'beranda') { if (M) { if (hal === 'beranda' && bolehHal(x)) ke(x, id); } else mulai.tuju = [x, id]; } }); } catch (e) {}
