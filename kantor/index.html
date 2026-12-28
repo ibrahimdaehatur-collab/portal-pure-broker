@@ -1,0 +1,52 @@
+<!doctype html><html lang=id><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta name=robots content=noindex><title>MAZAYA · Portal kantor</title><style>:root{--ink:#202426;--muted:#535c60;--line:#d7dbdd;--paper:#fff;--ground:#f5f6f6;--space:8px;--radius:8px;--warn:#805100;--ok:#146441;--bad:#a12225;--font:system-ui,-apple-system,"Segoe UI",sans-serif}
+*,*::after,*::before{box-sizing:border-box;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.5 var(--font);color:var(--ink);background:var(--ground)}
+button,input,select,textarea{font:inherit;color:inherit;max-width:100%}
+a{color:inherit;text-underline-offset:4px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.mast{border-bottom:1px solid var(--line);background:var(--paper)}
+.wrap{max-width:1040px;width:100%;padding-inline:clamp(16px,5vw,56px);margin:auto}
+.mast .wrap,.between{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.mast .wrap{min-height:68px;padding-block:12px;font-size:13px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:720;letter-spacing:.12em;text-decoration:none}
+.brand svg{width:30px;height:30px;flex:none}
+.mast span,.muted,small{color:var(--muted)}
+main.wrap{padding-block:clamp(24px,6vh,68px)}
+.wrap h1{font-size:clamp(26px,4vw,36px);letter-spacing:-.04em;line-height:1.15;margin:0 0 12px}
+.wrap h2{font-size:19px;line-height:1.3;letter-spacing:-.02em;margin:0 0 8px}
+.wrap p{margin:0 0 16px;max-width:66ch;color:var(--muted)}
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:28px 0 16px;background:var(--paper);border:1px solid var(--line);border-radius:12px}
+.split>section{padding:clamp(18px,3vw,32px);display:flex;flex-direction:column;min-width:0}
+.split>section+section{border-left:1px solid var(--line)}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:20px}
+.cta,.wrap button,.wrap input{display:inline-flex;justify-content:center;align-items:center;border:1px solid #aab1b4;border-radius:var(--radius);background:var(--paper);padding:9px 15px;font-weight:550;min-height:44px;cursor:pointer;text-decoration:none;gap:12px}
+.split .cta,.split button{margin-top:auto}
+.wrap input{cursor:text;font-size:16px;min-width:0;width:100%;font-weight:400;margin:0 0 12px}
+.wrap .primary{background:var(--ink);color:white;border-color:var(--ink)}
+.cta:hover,.wrap button:hover{background:#eef0f1;color:var(--ink)}
+.wrap button:disabled{opacity:.58;cursor:wait}
+details{padding:14px 0;border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:550}
+details p{padding-top:12px}
+@media(max-width:680px){.split{grid-template-columns:1fr;margin:20px 0 8px}.split>section+section{border-left:none;border-top:1px solid var(--line)}.eyebrow{margin-bottom:10px}.mast .wrap{min-height:56px}.wrap button,.cta{width:100%}.wrap{overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media(min-width:900px) and (prefers-reduced-motion:no-preference){@supports(backdrop-filter:blur(6px)){.mast{background:rgb(255 255 255/.92);backdrop-filter:blur(6px)}}}
+
+.notice{padding:10px 14px;border-left:3px solid var(--warn);background:#fff8eb;color:#694000;font-size:14px;margin-bottom:24px}
+details li{padding-block:5px}details img{max-width:100%;height:auto;display:block;margin:auto}details textarea{width:100%;padding:12px;background:white;border:1px solid var(--line);color:var(--ink);font-size:16px;resize:vertical}
+</style>
+<header class=mast><div class=wrap><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M7 23V9l9 10 9-10v14" fill="none" stroke="white" stroke-width="2.6" stroke-linejoin="round"/></svg>MAZAYA</div>
+<span>Portal kantor · RC07</span></div></header>
+<main class=wrap><h1>Pilih cara berlatih</h1>
+<div class=notice><b>Operasional belum dibuka.</b> Gunakan data fiktif. Jangan masukkan nama jamaah, dokumen, atau transaksi asli.</div>
+<div class=split>
+<section><div class=eyebrow>01 &nbsp; / &nbsp; Bersama</div><h2>Latihan tim</h2><p>Pengawas membuat tugas. Staf mengerjakan dan mengajukan hasil untuk diperiksa.</p><p><small>2 peran · 4 contoh tugas · Ruang aktif 24 jam</small></p><a class="cta primary" href="https://script.google.com/macros/s/AKfycbxAdqQxs2b4CzprrA9lIhNU5KapLr55DSX8G-H3P2VjnbVbAI8FUy0NIH_TpKUbTZMhwA/exec">Buka latihan tim <span aria-hidden=true>↗</span></a></section>
+<section><div class=eyebrow>02 &nbsp; / &nbsp; Perangkat ini</div><h2>Latihan mandiri</h2><p>Coba pesan masuk, rombongan, hotel, dan keuangan tanpa mengubah pekerjaan tim.</p><p><small>4 peran · Mulai ulang saat halaman dimuat ulang</small></p><a class=cta href="/portal-pure-broker/mandiri-rc06.html">Pilih peran <span aria-hidden=true>→</span></a></section>
+</div>
+<details><summary>Latihan pertama tanpa kode</summary><ol><li>Pilih <b>Pilih peran</b>, lalu <b>Masuk sebagai Staf</b>.</li><li>Buka <b>Pesan masuk</b>. Dari empat contoh, satu siap ditinjau dan tiga tertahan.</li><li>Pilih <b>Isi formulir</b>. Cocokkan Langit Pagi, 24 jamaah, 17 Januari 2027.</li><li>Tutup formulir. Buka <b>Pantau pekerjaan</b> dan periksa <b>Draf serah terima</b>.</li></ol></details>
+<details><summary>Saya sudah memiliki kode ruang</summary><p>Pilih Buka latihan tim. Tempel kode di bagian Gabung ruang, lalu pilih Masuk dengan kode. Jika tugas belum muncul, tekan Perbarui. Setelah bekerja, ajukan hasil untuk diperiksa.</p></details>
+<details><summary>Bagaimana cara memimpin latihan tim?</summary><ol><li>Buka latihan tim dan buat satu ruang. Simpan kode pengawas untuk diri sendiri.</li><li>Bagikan tautan portal dan kode staf hanya kepada peserta. Buat tugas contoh.</li><li>Setelah staf mengajukan hasil, pilih Kembalikan atau Setujui selesai.</li><li>Cocokkan riwayat tindakan pada kedua perangkat. Rekap untuk Google Sheets tersedia bagi pengawas.</li></ol></details>
+<details><summary>Bagikan tautan dan kode QR</summary><p>Salin pesan ini ke grup kantor. Jangan sertakan kode pengawas.</p><textarea readonly aria-label="Undangan latihan" rows=5>Teman-teman, silakan coba portal latihan MAZAYA. Pilih latihan mandiri sebagai Staf atau masuk ke latihan tim dengan kode staf dari pengawas. Gunakan data fiktif saja.
+https://ibrahimdaehatur-collab.github.io/portal-pure-broker/kantor/</textarea><p><a href="/portal-pure-broker/kantor/MAZAYA_QR.png" download>Unduh kode QR</a></p><img loading=lazy width=324 height=405 src="/portal-pure-broker/kantor/MAZAYA_QR.png" alt="Kode QR menuju portal latihan MAZAYA"></details>
+</main></html>
