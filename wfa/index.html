@@ -7,7 +7,7 @@
 <label><input type=checkbox checked value="Approval hotel"> Approval hotel</label><label><input type=checkbox checked value="Visa"> Visa</label><label><input type=checkbox checked value="Transport"> Transport</label>
 <button id=copy>Salin draf</button><small id=msg role=status></small><textarea id=result readonly hidden></textarea></details></main>
 <script>
-const endpoint="URL_APPS_SCRIPT";
+const endpoint="https://script.google.com/macros/s/AKfycbzEaiWQH7jVCc6rsJ6vgZwMo8S88bCZCybGxMbNOGay6rx9Mu96qD5Kj_l-uKTiIi6X/exec";
 if(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(endpoint)){let a=document.createElement('a');a.href=endpoint;a.textContent='Buka papan bersama →';entry.replaceChildren(a);document.querySelector('details').open=false}
 copy.onclick=async()=>{const data={group:g.value.trim(),source:s.value.trim(),ref:r.value.trim(),qty:+n.value,services:[...document.querySelectorAll(':checked')].map(x=>x.value)};
 if(!data.group||!data.source||!data.ref||!Number.isInteger(data.qty)||data.qty<1||data.qty>9999||!data.services.length){msg.textContent='Lengkapi data dan pilih layanan.';return}
